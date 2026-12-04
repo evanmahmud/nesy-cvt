@@ -1,0 +1,4 @@
+# Plotly dashboard exports are generated report artifacts, not source code.
+# Keep them in the repository while excluding them from GitHub's language bar.
+docs/**/*.html linguist-generated=true
+results/**/*.html linguist-generated=true
