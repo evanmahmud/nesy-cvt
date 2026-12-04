@@ -24,6 +24,10 @@ NeSy-CVT (Neuro-Symbolic Convolutional Vision Transformer) is an experimental mo
 
 > **Research status.** This release does not claim state-of-the-art performance. The CIFAR-100 test set was inspected in earlier exploratory project runs, so the metrics below are exploratory matched comparisons, not results from an untouched confirmatory holdout. The fixed rules encode one dataset hierarchy and do not establish general-purpose reasoning, human interpretability, robustness, or generalization to other datasets.
 
+## Source code and archived runs
+
+The source code and release history are maintained in the public [Nesy-cvt GitHub repository](https://github.com/evanmahmud/Nesy-cvt). Downloadable benchmark and run archives are available from the [benchmark archive release](https://github.com/evanmahmud/Nesy-cvt/releases/tag/benchmark-archive-2026-12-02). The 22-model, 5-fold, 3-seed, 2-epoch package records runtime and GPU telemetry for a preflight run; it is not a full-length performance comparison or evidence of state-of-the-art performance.
+
 ## Architecture
 
 ![NeSy-CVT taxonomy-mode architecture](architecture_overview.svg)
@@ -58,10 +62,10 @@ The checkpoint in each variant folder is seed 42, selected at that seed's best v
 
 ## Load and run inference
 
-Install a compatible PyTorch build and `huggingface_hub`, then install this project's package from [GitHub](https://github.com/evanmahmud/nesy-cvt):
+Install a compatible PyTorch build and `huggingface_hub`, then install this project's package from [GitHub](https://github.com/evanmahmud/Nesy-cvt):
 
 ```bash
-pip install "git+https://github.com/evanmahmud/nesy-cvt.git" "huggingface_hub>=0.30"
+pip install "git+https://github.com/evanmahmud/Nesy-cvt.git" "huggingface_hub>=0.30"
 ```
 
 The short API downloads a selected checkpoint and puts it in evaluation mode:
@@ -116,7 +120,7 @@ The comparison includes 13 scratch-trained configurations: six NeSy-CVT sizes, a
 | DenseNet-121 | 68.13 ± 0.43 | 68.00 ± 0.37 | 7.05 | 1.777 | 28.77 | 10.04 | 1,597 |
 | MobileNetV3-Small | 47.47 ± 0.46 | 46.94 ± 0.48 | 1.62 | 0.011 | 6.60 | 3.36 | 4,561 |
 
-Values are mean ± sample standard deviation across three seeds. The full 13-model table also includes top-5 accuracy, macro precision, macro recall, macro one-vs-rest AUC, peak allocated GPU memory, and training time. It is available as [Markdown](https://github.com/evanmahmud/nesy-cvt/blob/main/docs/benchmark/cifar100-taxonomy-family/comparison_table.md), [CSV](https://github.com/evanmahmud/nesy-cvt/blob/main/docs/benchmark/cifar100-taxonomy-family/comparison_table.csv), and [seed-level JSON with test-set fingerprint](https://github.com/evanmahmud/nesy-cvt/blob/main/docs/benchmark/cifar100-taxonomy-family/cifar100-taxonomy-detailed.json).
+Values are mean ± sample standard deviation across three seeds. The full 13-model table also includes top-5 accuracy, macro precision, macro recall, macro one-vs-rest AUC, peak allocated GPU memory, and training time. It is available as [Markdown](https://github.com/evanmahmud/Nesy-cvt/blob/main/docs/benchmark/cifar100-taxonomy-family/comparison_table.md), [CSV](https://github.com/evanmahmud/Nesy-cvt/blob/main/docs/benchmark/cifar100-taxonomy-family/comparison_table.csv), and [seed-level JSON with test-set fingerprint](https://github.com/evanmahmud/Nesy-cvt/blob/main/docs/benchmark/cifar100-taxonomy-family/cifar100-taxonomy-detailed.json).
 
 These values show resource trade-offs under a fixed recipe. NeSy-CVT XL has the highest observed mean top-1 in this roster, while using more parameters, far more estimated FLOPs, a longer training time, and lower batched throughput than several baselines. They do not establish general or state-of-the-art superiority.
 
@@ -130,7 +134,7 @@ These values show resource trade-offs under a fixed recipe. NeSy-CVT XL has the 
 
 ![Top-1 accuracy versus batched FPS](benchmark/figures/fps.png)
 
-The full interactive Plotly dashboard and individual figures are hosted in the [GitHub benchmark artifacts](https://github.com/evanmahmud/nesy-cvt/tree/main/docs/benchmark/cifar100-taxonomy-family). FLOPs are analytical estimates and omit several operations. Latency is batch-1 GPU model execution excluding transfer; FPS is batched model-only throughput at batch size 16. Hardware measurements were collected on one NVIDIA GeForce RTX 5070 system and should not be generalized to other setups.
+The full interactive Plotly dashboard and individual figures are hosted in the [GitHub benchmark artifacts](https://github.com/evanmahmud/Nesy-cvt/tree/main/docs/benchmark/cifar100-taxonomy-family). FLOPs are analytical estimates and omit several operations. Latency is batch-1 GPU model execution excluding transfer; FPS is batched model-only throughput at batch size 16. Hardware measurements were collected on one NVIDIA GeForce RTX 5070 system and should not be generalized to other setups.
 
 ### Test-set exposure
 
