@@ -1,6 +1,6 @@
 # Paper Result and Visualization Archive
 
-This index keeps historical fixed-holdout results separate from the planned five-fold cross-validation study. Existing files are retained in their original locations; new reports use versioned paths and must not overwrite the historical artifacts. The study is designed to test a bounded set of comparisons; it does not guarantee or presume a state-of-the-art result.
+This index keeps historical fixed-holdout results separate from the planned five-fold cross-validation study. Tables and PNG figures remain in their original paths; the interactive HTML exports are preserved in the [downloadable archive](https://github.com/evanmahmud/nesy-cvt/releases/download/benchmark-archive-2026-12-02/plotly-interactive-html-archive.zip), with the original directory structure. New reports use versioned paths and must not overwrite historical artifacts. The study is designed to test a bounded set of comparisons; it does not guarantee or presume a state-of-the-art result.
 
 ## Before: historical exploratory results
 
@@ -9,8 +9,8 @@ This index keeps historical fixed-holdout results separate from the planned five
 - **Raw report:** [`cifar100-taxonomy-detailed.json`](benchmark/cifar100-taxonomy-family/cifar100-taxonomy-detailed.json)
 - **Full table:** [`docs/benchmark/cifar100-taxonomy-family/comparison_table.md`](benchmark/cifar100-taxonomy-family/comparison_table.md)
 - **CSV table:** [`docs/benchmark/cifar100-taxonomy-family/comparison_table.csv`](benchmark/cifar100-taxonomy-family/comparison_table.csv)
-- **Original Plotly Express dashboard:** [`docs/benchmark/cifar100-taxonomy-family/benchmark_dashboard.html`](benchmark/cifar100-taxonomy-family/benchmark_dashboard.html)
-- **Original static plots:** `quality_metrics.png`, `parameters.png`, `flops.png`, `size.png`, `latency.png`, `fps.png`, and `memory.png` in that directory; each has a matching Plotly HTML figure.
+- **Original Plotly Express dashboard:** `docs/benchmark/cifar100-taxonomy-family/benchmark_dashboard.html` in the [interactive HTML archive](https://github.com/evanmahmud/nesy-cvt/releases/download/benchmark-archive-2026-12-02/plotly-interactive-html-archive.zip).
+- **Original static plots:** `quality_metrics.png`, `parameters.png`, `flops.png`, `size.png`, `latency.png`, `fps.png`, and `memory.png` remain in that directory; each matching Plotly HTML figure is in the archive.
 - **Paper-ready re-render:** [`paper-artifacts/before-v1/`](paper-artifacts/before-v1/) adds ECE/NLL and taxonomy metrics as separate figures and table columns. The original table and figures above were left unchanged.
 
 ### Other historical comparisons
@@ -33,13 +33,13 @@ This index keeps historical fixed-holdout results separate from the planned five
 
 ## Saved paper figures
 
-The archive folders contain the Markdown/CSV tables, Plotly Express HTML dashboard and charts, and matching PNG exports. The historical exploratory comparison is the “before” reference. The only completed v2 output so far is the one-epoch validation preflight; it is labeled as a pipeline check throughout. Do not present that preflight as a result table or place it in the same accuracy ranking as converged models.
+The repository folders contain the Markdown/CSV tables and matching PNG exports. Interactive Plotly HTML dashboards and charts are in the downloadable archive linked above. The historical exploratory comparison is the “before” reference. The only completed v2 output so far is the one-epoch validation preflight; it is labeled as a pipeline check throughout. Do not present that preflight as a result table or place it in the same accuracy ranking as converged models.
 
 - [Before v1 table](paper-artifacts/before-v1/comparison_table.md)
-- [Before v1 interactive dashboard](paper-artifacts/before-v1/benchmark_dashboard.html)
+- [Before v1 interactive dashboard archive](https://github.com/evanmahmud/nesy-cvt/releases/download/benchmark-archive-2026-12-02/plotly-interactive-html-archive.zip) (`docs/paper-artifacts/before-v1/benchmark_dashboard.html`)
 - [Before v1 quality chart (PNG)](paper-artifacts/before-v1/quality_metrics.png)
 - [V2 preflight table](paper-artifacts/after-v2-preflight/report/comparison_table.md)
-- [V2 preflight interactive dashboard](paper-artifacts/after-v2-preflight/report/benchmark_dashboard.html)
+- [V2 preflight interactive dashboard archive](https://github.com/evanmahmud/nesy-cvt/releases/download/benchmark-archive-2026-12-02/plotly-interactive-html-archive.zip) (`docs/paper-artifacts/after-v2-preflight/report/benchmark_dashboard.html`)
 - [V2 preflight quality chart (PNG)](paper-artifacts/after-v2-preflight/report/quality_metrics.png)
 
 Existing images are never replaced by new runs. The comparison plots are descriptive: the CIFAR-100 official test set had prior project-level exposure, and the v2 recipe changes several training choices at once. They cannot identify a causal component or establish confirmatory SOTA by themselves.

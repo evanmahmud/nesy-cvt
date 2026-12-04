@@ -163,7 +163,7 @@ The full table includes accuracy, top-5, macro precision, macro recall, macro F1
 - [Full comparative Markdown table](docs/benchmark/cifar100-taxonomy-family/comparison_table.md)
 - [CSV table](docs/benchmark/cifar100-taxonomy-family/comparison_table.csv)
 - [Seed-level evaluation report and test-set fingerprint](docs/benchmark/cifar100-taxonomy-family/cifar100-taxonomy-detailed.json)
-- [Interactive Plotly Express dashboard](docs/benchmark/cifar100-taxonomy-family/benchmark_dashboard.html) (download and open in a browser)
+- [Interactive Plotly Express dashboard archive](https://github.com/evanmahmud/nesy-cvt/releases/download/benchmark-archive-2026-12-02/plotly-interactive-html-archive.zip) (extract it, then open `docs/benchmark/cifar100-taxonomy-family/benchmark_dashboard.html` in a browser)
 - [Benchmark methodology and metric definitions](docs/benchmarking.md)
 
 ### Accuracy and classification metrics

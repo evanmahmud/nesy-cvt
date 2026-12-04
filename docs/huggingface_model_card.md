@@ -134,7 +134,7 @@ These values show resource trade-offs under a fixed recipe. NeSy-CVT XL has the 
 
 ![Top-1 accuracy versus batched FPS](benchmark/figures/fps.png)
 
-The full interactive Plotly dashboard and individual figures are hosted in the [GitHub benchmark artifacts](https://github.com/evanmahmud/Nesy-cvt/tree/main/docs/benchmark/cifar100-taxonomy-family). FLOPs are analytical estimates and omit several operations. Latency is batch-1 GPU model execution excluding transfer; FPS is batched model-only throughput at batch size 16. Hardware measurements were collected on one NVIDIA GeForce RTX 5070 system and should not be generalized to other setups.
+Static PNG figures, tables, and raw reports are hosted in the [GitHub benchmark artifacts](https://github.com/evanmahmud/Nesy-cvt/tree/main/docs/benchmark/cifar100-taxonomy-family). Interactive Plotly HTML dashboards and figures are preserved in the [downloadable archive](https://github.com/evanmahmud/nesy-cvt/releases/download/benchmark-archive-2026-12-02/plotly-interactive-html-archive.zip), which keeps their original paths. FLOPs are analytical estimates and omit several operations. Latency is batch-1 GPU model execution excluding transfer; FPS is batched model-only throughput at batch size 16. Hardware measurements were collected on one NVIDIA GeForce RTX 5070 system and should not be generalized to other setups.
 
 ### Test-set exposure
 

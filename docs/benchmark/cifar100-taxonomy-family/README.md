@@ -1,20 +1,20 @@
 # CIFAR-100 comparison artifacts
 
-This folder contains the seed-aggregated 13-model comparison, its source JSON, a self-contained Plotly Express dashboard, individual interactive HTML figures, and high-resolution PNG copies.
+This folder contains the seed-aggregated 13-model comparison, its source JSON, and high-resolution PNG figures. Interactive Plotly HTML exports are preserved in the [downloadable archive](https://github.com/evanmahmud/nesy-cvt/releases/download/benchmark-archive-2026-12-02/plotly-interactive-html-archive.zip), which keeps the original repository paths.
 
 ## Figures
 
-| Figure | Interactive HTML | Static PNG |
+| Figure | Interactive HTML path in archive | Static PNG |
 |---|---|---|
-| Accuracy, precision, recall, F1, AUC | [quality_metrics.html](quality_metrics.html) | ![Quality metrics](quality_metrics.png) |
-| Accuracy vs estimated FLOPs | [flops.html](flops.html) | ![FLOPs](flops.png) |
-| Accuracy vs parameter count | [parameters.html](parameters.html) | ![Parameters](parameters.png) |
-| Accuracy vs checkpoint size | [size.html](size.html) | ![Checkpoint size](size.png) |
-| Accuracy vs batch-1 latency | [latency.html](latency.html) | ![Latency](latency.png) |
-| Accuracy vs batched FPS | [fps.html](fps.html) | ![Throughput](fps.png) |
-| Accuracy vs peak allocated GPU memory | [memory.html](memory.html) | ![GPU memory](memory.png) |
+| Accuracy, precision, recall, F1, AUC | `docs/benchmark/cifar100-taxonomy-family/quality_metrics.html` | ![Quality metrics](quality_metrics.png) |
+| Accuracy vs estimated FLOPs | `docs/benchmark/cifar100-taxonomy-family/flops.html` | ![FLOPs](flops.png) |
+| Accuracy vs parameter count | `docs/benchmark/cifar100-taxonomy-family/parameters.html` | ![Parameters](parameters.png) |
+| Accuracy vs checkpoint size | `docs/benchmark/cifar100-taxonomy-family/size.html` | ![Checkpoint size](size.png) |
+| Accuracy vs batch-1 latency | `docs/benchmark/cifar100-taxonomy-family/latency.html` | ![Latency](latency.png) |
+| Accuracy vs batched FPS | `docs/benchmark/cifar100-taxonomy-family/fps.html` | ![Throughput](fps.png) |
+| Accuracy vs peak allocated GPU memory | `docs/benchmark/cifar100-taxonomy-family/memory.html` | ![GPU memory](memory.png) |
 
-Open [the combined interactive dashboard](benchmark_dashboard.html) in a browser to explore all figures. Hover in the HTML plots for values; legends can show or hide series. PNG figures are static and show error bars for sample standard deviation over the three seeds.
+Open `docs/benchmark/cifar100-taxonomy-family/benchmark_dashboard.html` from the archive in a browser to explore all figures. Hover for values; use the legend to show or hide series. PNG figures remain directly available here and show error bars for sample standard deviation over the three seeds.
 
 ## Tables and source data
 
