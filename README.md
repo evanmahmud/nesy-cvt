@@ -228,7 +228,7 @@ This repository is an experimental preprint-stage project and has no archival pa
 
 ```bibtex
 @software{mahmud_nesy_cvt,
-  author  = {Mahmud, Evan},
+  author  = {Md Mahmudul Hoque, Dr Mahmudul Hasan},
   title   = {NeSy-CVT: Neuro-Symbolic Convolutional Vision Transformer},
   url     = {https://github.com/evanmahmud/nesy-cvt},
   note    = {Experimental research software; cite the exact commit used}
