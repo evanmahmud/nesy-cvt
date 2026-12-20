@@ -2,7 +2,7 @@ import json
 import math
 import unittest
 
-from nesy_cvt import NesyCVTConfig
+from nesy_cvt import NesyCVTConfig, get_ablation_config
 from nesy_cvt.metrics import (
     accuracy_at_k,
     expected_calibration_error,
@@ -14,22 +14,47 @@ from nesy_cvt.metrics import (
 class ConfigAndMetricsTests(unittest.TestCase):
     def test_config_round_trips_through_json(self):
         config = NesyCVTConfig(
-            image_size=32,
-            num_classes=100,
-            embed_dim=64,
-            depths=(1, 2),
-            num_heads=4,
-            concept_dim=16,
+            image_size=224,
+            stem_mode="standard",
+            num_classes=22,
+            dims=(48, 96, 192, 384),
+            depths=(2, 2, 4, 2),
+            num_heads=(0, 0, 6, 12),
+            concept_dim=24,
+            reasoning_mode="soft_logic",
         )
 
         restored = NesyCVTConfig.from_json(config.to_json())
 
-        self.assertEqual(restored.image_size, 32)
-        self.assertEqual(restored.num_classes, 100)
-        self.assertEqual(restored.embed_dim, 64)
-        self.assertEqual(restored.depths, (1, 2))
-        self.assertEqual(restored.num_heads, 4)
-        self.assertEqual(json.loads(restored.to_json())["model_type"], "nesy-cvt")
+        self.assertEqual(restored, config)
+        self.assertEqual(restored.embed_dim, 384)
+        self.assertEqual(json.loads(config.to_json())["model_type"], "nesy-cvt")
+
+    def test_taxonomy_config_validates_map(self):
+        cfg = NesyCVTConfig(
+            num_classes=6,
+            concept_dim=3,
+            reasoning_mode="taxonomy",
+            taxonomy_map=(0, 0, 1, 1, 2, 2),
+        )
+        self.assertEqual(cfg.taxonomy_map, (0, 0, 1, 1, 2, 2))
+        with self.assertRaises(ValueError):
+            NesyCVTConfig(num_classes=6, concept_dim=3, reasoning_mode="taxonomy")
+        with self.assertRaises(ValueError):
+            NesyCVTConfig(
+                num_classes=6,
+                concept_dim=3,
+                reasoning_mode="taxonomy",
+                taxonomy_map=(0, 0, 1, 1, 2, 5),
+            )
+
+    def test_ablation_configs(self):
+        base = NesyCVTConfig(num_classes=22)
+        self.assertFalse(get_ablation_config(base, "no_spectral").use_spectral_mixer)
+        self.assertFalse(get_ablation_config(base, "no_transformer").use_transformer)
+        self.assertFalse(get_ablation_config(base, "no_rope").use_rope)
+        self.assertEqual(get_ablation_config(base, "no_symbolic").reasoning_mode, "none")
+        self.assertEqual(get_ablation_config(base, "linear_classifier").classifier_type, "linear")
 
     def test_accuracy_top_k_counts_correct_predictions(self):
         logits = [
@@ -101,11 +126,11 @@ class ConfigAndMetricsTests(unittest.TestCase):
             {"dropout": -0.1},
             {"dropout": 1.0},
             {"dropout": float("nan")},
+            {"drop_path_rate": 1.0},
             {"layer_norm_eps": float("inf")},
-            {"rule_loss_weight": -0.1},
-            {"concept_loss_weight": float("nan")},
             {"prototype_loss_weight": -1.0},
             {"spectral_loss_weight": float("inf")},
+            {"dims": (32, 64, 64, 128), "num_heads": (0, 0, 32, 8)},  # head_dim=2 not divisible by 4
         )
         for overrides in invalid_configs:
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):

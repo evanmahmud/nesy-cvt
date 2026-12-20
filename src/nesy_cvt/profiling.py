@@ -21,6 +21,7 @@ def estimate_flops_per_image(model, *, device, image_size: int, in_channels: int
     import torch
     from torch import nn
 
+    from .layers import HybridAttentionBlock
     from .model import CosinePrototypeClassifier, SpectralMixer
 
     counts: dict[str, float] = defaultdict(float)
@@ -65,6 +66,16 @@ def estimate_flops_per_image(model, *, device, image_size: int, in_channels: int
         )
         counts["multihead_attention"] += projection_flops + attention_flops
 
+    def hybrid_attn_hook(module, inputs, _output):
+        x = inputs[0]
+        batch_size, _channels, height, width = x.shape
+        tokens = height * width
+        # qkv and proj Linear layers are already counted by linear_hook;
+        # count Q@K^T and Attn@V SDPA matmuls here.
+        counts["sdpa_attention"] += (
+            4.0 * batch_size * module.num_heads * tokens * tokens * module.head_dim
+        )
+
     def cosine_classifier_hook(module, inputs, _output):
         features = inputs[0]
         counts["cosine_classifier"] += (
@@ -74,15 +85,13 @@ def estimate_flops_per_image(model, *, device, image_size: int, in_channels: int
     def spectral_mixer_hook(_module, inputs, _output):
         pixels = inputs[0]
         batch_size, channels, height, width = pixels.shape
-        # A 2-D forward and inverse real FFT pair is approximated as 5*N*log2(N)
-        # operations per channel. Pointwise complex gate multiplication is also included.
         fft_flops = (
             5.0
             * batch_size
             * channels
             * height
             * width
-            * (math.log2(height) + math.log2(width))
+            * (math.log2(max(height, 2)) + math.log2(max(width, 2)))
         )
         frequency_bins = height * (width // 2 + 1)
         gate_flops = 6.0 * batch_size * channels * frequency_bins
@@ -115,6 +124,8 @@ def estimate_flops_per_image(model, *, device, image_size: int, in_channels: int
             hooks.append(module.register_forward_hook(linear_hook))
         elif isinstance(module, nn.MultiheadAttention):
             hooks.append(module.register_forward_hook(mha_hook))
+        elif isinstance(module, HybridAttentionBlock):
+            hooks.append(module.register_forward_hook(hybrid_attn_hook))
         elif isinstance(module, CosinePrototypeClassifier):
             hooks.append(module.register_forward_hook(cosine_classifier_hook))
         elif isinstance(module, SpectralMixer):

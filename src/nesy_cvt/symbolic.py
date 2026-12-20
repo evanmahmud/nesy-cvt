@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import torch
+import torch.nn.functional as F
+from torch import nn
+
+
+class CosinePrototypeClassifier(nn.Module):
+    """Normalized cosine-similarity prototype classifier with bounded temperature."""
+
+    def __init__(self, embed_dim: int, num_classes: int):
+        super().__init__()
+        self.prototypes = nn.Parameter(torch.randn(num_classes, embed_dim) * 0.02)
+        self.logit_scale = nn.Parameter(torch.tensor(10.0))
+
+    def forward(self, features: torch.Tensor) -> torch.Tensor:
+        features = F.normalize(features, dim=-1)
+        prototypes = F.normalize(self.prototypes, dim=-1)
+        return self.logit_scale.clamp(1.0, 50.0) * (features @ prototypes.t())
+
+    def prototype_alignment_loss(
+        self, features: torch.Tensor, labels: torch.Tensor
+    ) -> torch.Tensor:
+        return (
+            1.0
+            - F.cosine_similarity(
+                F.normalize(features, dim=-1),
+                F.normalize(self.prototypes[labels], dim=-1),
+                dim=-1,
+            ).mean()
+        )
+
+
+class SymbolicConceptReasoner(nn.Module):
+    """Dataset-agnostic Neuro-Symbolic concept & rule reasoning head.
+
+    Modes:
+    - ``soft_logic``: Learns diverse visual concepts + sparse non-negative supporting (W+)
+      and excluding (W-) logic rule matrices fused with neural logits via a learned gate.
+    - ``taxonomy`` / ``cifar100_taxonomy``: Explicit fine-to-coarse hierarchical reasoning
+      with hierarchy consistency loss (works for any supplied taxonomy map).
+    - ``attributes``: Supervised binary/multi-label domain concepts routed through the
+      differentiable soft-logic rule layer.
+    - ``none``: Pure neural baseline for clean ablations.
+    """
+
+    def __init__(
+        self,
+        embed_dim: int,
+        num_classes: int,
+        *,
+        mode: str = "soft_logic",
+        concept_dim: int = 32,
+        taxonomy_map: tuple[int, ...] | None = None,
+        taxonomy_rule_weight: float = 0.5,
+    ):
+        super().__init__()
+        self.embed_dim = embed_dim
+        self.num_classes = num_classes
+        self.mode = mode
+        self.concept_dim = concept_dim
+        self.taxonomy_rule_weight = taxonomy_rule_weight
+
+        self.concept_head: nn.Linear | None = None
+        self.pos_rule_raw: nn.Parameter | None = None
+        self.neg_rule_raw: nn.Parameter | None = None
+        self.fusion_gate: nn.Linear | None = None
+
+        if mode == "none":
+            return
+
+        self.concept_head = nn.Linear(embed_dim, concept_dim)
+
+        if mode in {"soft_logic", "attributes"}:
+            self.pos_rule_raw = nn.Parameter(torch.full((num_classes, concept_dim), -2.0))
+            self.neg_rule_raw = nn.Parameter(torch.full((num_classes, concept_dim), -2.5))
+            self.fusion_gate = nn.Linear(embed_dim, 1)
+            nn.init.zeros_(self.fusion_gate.weight)
+            nn.init.constant_(self.fusion_gate.bias, -1.0)
+        elif mode in {"taxonomy", "cifar100_taxonomy"}:
+            if mode == "cifar100_taxonomy" and taxonomy_map is None:
+                from .taxonomy import CIFAR100_FINE_TO_COARSE
+
+                taxonomy_map = tuple(CIFAR100_FINE_TO_COARSE)
+            if taxonomy_map is None or len(taxonomy_map) != num_classes:
+                raise ValueError(
+                    "taxonomy_map of length num_classes is required for taxonomy reasoning"
+                )
+            self.register_buffer(
+                "fine_to_coarse",
+                torch.tensor(taxonomy_map, dtype=torch.long),
+            )
+        else:
+            raise ValueError(f"Unsupported reasoning mode: {mode!r}")
+
+    def _rule_matrices(self) -> tuple[torch.Tensor, torch.Tensor]:
+        assert self.pos_rule_raw is not None and self.neg_rule_raw is not None
+        return F.softplus(self.pos_rule_raw), F.softplus(self.neg_rule_raw)
+
+    def forward(
+        self,
+        features: torch.Tensor,
+        neural_logits: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]:
+        if self.mode == "none" or self.concept_head is None:
+            zero_concepts = features.new_zeros((features.shape[0], self.concept_dim))
+            return neural_logits, zero_concepts, {"neural_logits": neural_logits}
+
+        concept_logits = self.concept_head(features)
+
+        if self.mode in {"taxonomy", "cifar100_taxonomy"}:
+            concept_probs = torch.softmax(concept_logits, dim=-1)
+            concept_log_probs = torch.log_softmax(concept_logits, dim=-1)
+            rule_log_scores = concept_log_probs[:, self.fine_to_coarse]
+            logits = neural_logits + self.taxonomy_rule_weight * rule_log_scores
+            trace = {
+                "neural_logits": neural_logits,
+                "concept_probabilities": concept_probs,
+                "rule_log_scores": rule_log_scores,
+                "fine_to_coarse": self.fine_to_coarse,
+            }
+            return logits, concept_logits, trace
+
+        concept_probs = torch.sigmoid(concept_logits)
+        w_pos, w_neg = self._rule_matrices()
+        scale = 1.0 / math.sqrt(self.concept_dim)
+        pos_support = (concept_probs @ w_pos.t()) * scale
+        neg_penalty = (concept_probs @ w_neg.t()) * scale
+        rule_logits = pos_support - neg_penalty
+
+        assert self.fusion_gate is not None
+        alpha = torch.sigmoid(self.fusion_gate(features))
+        logits = neural_logits + alpha * rule_logits
+
+        trace = {
+            "neural_logits": neural_logits,
+            "concept_probabilities": concept_probs,
+            "rule_logits": rule_logits,
+            "pos_support": pos_support,
+            "neg_penalty": neg_penalty,
+            "fusion_gate": alpha,
+        }
+        return logits, concept_logits, trace
+
+    def compute_auxiliary_losses(
+        self,
+        *,
+        concept_logits: torch.Tensor,
+        neural_logits: torch.Tensor,
+        labels: torch.Tensor,
+        concept_targets: torch.Tensor | None = None,
+        rule_sparsity_weight: float = 0.001,
+        concept_diversity_weight: float = 0.01,
+        concept_loss_weight: float = 0.1,
+        taxonomy_consistency_weight: float = 0.1,
+    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        zero = neural_logits.new_zeros(())
+        if self.mode == "none" or self.concept_head is None:
+            return zero, {}
+
+        losses: dict[str, torch.Tensor] = {}
+        total = zero
+
+        if self.mode in {"taxonomy", "cifar100_taxonomy"}:
+            concept_probs = torch.softmax(concept_logits, dim=-1)
+            neural_probs = torch.softmax(neural_logits, dim=-1)
+            coarse_from_classes = torch.zeros_like(concept_probs).scatter_add(
+                1,
+                self.fine_to_coarse.unsqueeze(0).expand(labels.shape[0], -1),
+                neural_probs,
+            )
+            consistency = F.mse_loss(concept_probs, coarse_from_classes)
+            coarse_targets = (
+                concept_targets.argmax(dim=-1).to(dtype=torch.long)
+                if concept_targets is not None
+                else self.fine_to_coarse[labels]
+            )
+            concept_ce = F.cross_entropy(concept_logits, coarse_targets)
+            losses["rule"] = consistency
+            losses["concept"] = concept_ce
+            total = (
+                total
+                + taxonomy_consistency_weight * consistency
+                + concept_loss_weight * concept_ce
+            )
+            return total, losses
+
+        w_pos, w_neg = self._rule_matrices()
+        sparsity = w_pos.mean() + w_neg.mean()
+        losses["rule_sparsity"] = sparsity
+        total = total + rule_sparsity_weight * sparsity
+
+        w_c = F.normalize(self.concept_head.weight, dim=-1)
+        gram = w_c @ w_c.t()
+        eye = torch.eye(gram.shape[0], device=gram.device, dtype=gram.dtype)
+        diversity = (gram - eye).pow(2).mean()
+        losses["concept_diversity"] = diversity
+        total = total + concept_diversity_weight * diversity
+
+        if concept_targets is not None:
+            concept_bce = F.binary_cross_entropy_with_logits(
+                concept_logits,
+                concept_targets.to(dtype=concept_logits.dtype),
+            )
+            losses["concept"] = concept_bce
+            total = total + concept_loss_weight * concept_bce
+
+        return total, losses
+
+    @torch.inference_mode()
+    def explain_prediction(
+        self,
+        trace: dict[str, torch.Tensor],
+        *,
+        sample_idx: int = 0,
+        class_idx: int | None = None,
+        top_k: int = 5,
+    ) -> dict[str, Any]:
+        """Return top positive and negative concept contributions for a single sample."""
+        if self.mode not in {"soft_logic", "attributes"}:
+            return {
+                "mode": self.mode,
+                "note": "Rule decomposition is available in soft_logic/attributes mode.",
+            }
+        w_pos, w_neg = self._rule_matrices()
+        c_probs = trace["concept_probabilities"][sample_idx]
+        if class_idx is None:
+            logits = (
+                trace["neural_logits"][sample_idx]
+                + trace["fusion_gate"][sample_idx] * trace["rule_logits"][sample_idx]
+            )
+            class_idx = int(logits.argmax().item())
+        scale = 1.0 / math.sqrt(self.concept_dim)
+        pos_contrib = (c_probs * w_pos[class_idx] * scale).detach().cpu()
+        neg_contrib = (c_probs * w_neg[class_idx] * scale).detach().cpu()
+        k = min(top_k, self.concept_dim)
+        top_pos_vals, top_pos_idx = torch.topk(pos_contrib, k=k)
+        top_neg_vals, top_neg_idx = torch.topk(neg_contrib, k=k)
+        return {
+            "class_idx": class_idx,
+            "fusion_gate": float(trace["fusion_gate"][sample_idx].item()),
+            "top_supporting_concepts": [
+                {
+                    "concept_id": int(i),
+                    "contribution": float(v),
+                    "activation": float(c_probs[i].item()),
+                }
+                for i, v in zip(top_pos_idx.tolist(), top_pos_vals.tolist())
+            ],
+            "top_excluding_concepts": [
+                {
+                    "concept_id": int(i),
+                    "penalty": float(v),
+                    "activation": float(c_probs[i].item()),
+                }
+                for i, v in zip(top_neg_idx.tolist(), top_neg_vals.tolist())
+            ],
+        }

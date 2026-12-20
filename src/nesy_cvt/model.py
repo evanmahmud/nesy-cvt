@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 try:
@@ -14,6 +14,23 @@ except ModuleNotFoundError as exc:  # pragma: no cover - exercised only without 
     ) from exc
 
 from .config import NesyCVTConfig
+from .layers import (
+    ConvNeXtBlock,
+    DownsampleLayer,
+    HybridAttentionBlock,
+    OverlappingStem,
+    SpectralMixer,
+)
+from .symbolic import CosinePrototypeClassifier, SymbolicConceptReasoner
+
+__all__ = [
+    "CosinePrototypeClassifier",
+    "NesyCVTForImageClassification",
+    "NesyCVTOutput",
+    "NesyCVTStage",
+    "SpectralMixer",
+    "SymbolicConceptReasoner",
+]
 
 
 @dataclass
@@ -24,123 +41,226 @@ class NesyCVTOutput:
     loss: torch.Tensor | None = None
     loss_components: dict[str, torch.Tensor] | None = None
     reasoning_trace: dict[str, torch.Tensor] | None = None
+    feature_maps: list[torch.Tensor] | None = None
 
 
-class DepthwiseResidualBlock(nn.Module):
-    def __init__(self, channels: int, dropout: float):
+class NesyCVTStage(nn.Module):
+    """One hierarchical stage of NeSy-CVT."""
+
+    def __init__(
+        self,
+        *,
+        in_dim: int,
+        out_dim: int,
+        depth: int,
+        num_heads: int,
+        downsample: bool,
+        use_spectral: bool,
+        config: NesyCVTConfig,
+        drop_path_rates: list[float],
+    ):
         super().__init__()
-        self.block = nn.Sequential(
-            nn.Conv2d(channels, channels, kernel_size=3, padding=1, groups=channels),
-            nn.BatchNorm2d(channels),
-            nn.GELU(),
-            nn.Conv2d(channels, channels, kernel_size=1),
-            nn.Dropout2d(dropout),
+        self.downsample = (
+            DownsampleLayer(in_dim, out_dim, layer_norm_eps=config.layer_norm_eps)
+            if downsample
+            else nn.Identity()
+        )
+        self.spectral_mixer = (
+            SpectralMixer(out_dim, num_bands=config.spectral_num_bands)
+            if (use_spectral and config.use_spectral_mixer)
+            else None
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return x + self.block(x)
-
-
-class SpectralMixer(nn.Module):
-    """Complex FFT mixer with bounded learnable real and imaginary gates."""
-
-    def __init__(self, channels: int, mode: str = "residual_identity"):
-        super().__init__()
-        self.mode = mode
-        self.real_gate = nn.Parameter(torch.zeros(1, channels, 1, 1))
-        self.imag_gate = nn.Parameter(torch.zeros(1, channels, 1, 1))
+        blocks: list[nn.Module] = []
+        for idx in range(depth):
+            dp = drop_path_rates[idx]
+            if num_heads > 0 and config.use_transformer:
+                blocks.append(
+                    HybridAttentionBlock(
+                        out_dim,
+                        num_heads,
+                        mlp_ratio=config.mlp_ratio,
+                        use_rope=config.use_rope,
+                        dropout=config.dropout,
+                        drop_path=dp,
+                        layer_scale_init=config.layer_scale_init,
+                        layer_norm_eps=config.layer_norm_eps,
+                    )
+                )
+            else:
+                blocks.append(
+                    ConvNeXtBlock(
+                        out_dim,
+                        kernel_size=config.kernel_size,
+                        mlp_ratio=config.mlp_ratio,
+                        use_se=config.use_se,
+                        dropout=config.dropout,
+                        drop_path=dp,
+                        layer_scale_init=config.layer_scale_init,
+                        layer_norm_eps=config.layer_norm_eps,
+                    )
+                )
+        self.blocks = nn.ModuleList(blocks)
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        spectrum = torch.fft.rfft2(x.float(), norm="ortho")
-        gate = torch.complex(torch.tanh(self.real_gate), torch.tanh(self.imag_gate))
-        mixed = spectrum * (1.0 + gate)
-        restored = torch.fft.irfft2(mixed, s=x.shape[-2:], norm="ortho").to(dtype=x.dtype)
-        smoothness = (mixed.abs().mean() - spectrum.abs().mean()).abs()
-        if self.mode == "legacy_double":
-            return x + restored, smoothness
-        return restored, smoothness
-
-
-class TransformerBlock(nn.Module):
-    def __init__(self, config: NesyCVTConfig):
-        super().__init__()
-        self.norm1 = nn.LayerNorm(config.embed_dim, eps=config.layer_norm_eps)
-        self.attn = nn.MultiheadAttention(
-            config.embed_dim,
-            config.num_heads,
-            dropout=config.dropout,
-            batch_first=True,
-        )
-        self.norm2 = nn.LayerNorm(config.embed_dim, eps=config.layer_norm_eps)
-        hidden_dim = int(config.embed_dim * config.mlp_ratio)
-        self.mlp = nn.Sequential(
-            nn.Linear(config.embed_dim, hidden_dim),
-            nn.GELU(),
-            nn.Dropout(config.dropout),
-            nn.Linear(hidden_dim, config.embed_dim),
-            nn.Dropout(config.dropout),
-        )
-
-    def forward(self, tokens: torch.Tensor) -> torch.Tensor:
-        attended, _ = self.attn(self.norm1(tokens), self.norm1(tokens), self.norm1(tokens), need_weights=False)
-        tokens = tokens + attended
-        return tokens + self.mlp(self.norm2(tokens))
-
-
-class CosinePrototypeClassifier(nn.Module):
-    def __init__(self, embed_dim: int, num_classes: int):
-        super().__init__()
-        self.prototypes = nn.Parameter(torch.randn(num_classes, embed_dim) * 0.02)
-        self.logit_scale = nn.Parameter(torch.tensor(10.0))
-
-    def forward(self, features: torch.Tensor) -> torch.Tensor:
-        features = F.normalize(features, dim=-1)
-        prototypes = F.normalize(self.prototypes, dim=-1)
-        return self.logit_scale.clamp(1.0, 100.0) * features @ prototypes.t()
+        x = self.downsample(x)
+        if self.spectral_mixer is not None:
+            x, spectral_loss = self.spectral_mixer(x)
+        else:
+            spectral_loss = x.new_zeros(())
+        for block in self.blocks:
+            x = block(x)
+        return x, spectral_loss
 
 
 class NesyCVTForImageClassification(nn.Module):
+    """NeSy-CVT: Hierarchical Conv + Radial-Spectral + 2D-RoPE Transformer + Neuro-Symbolic Head."""
+
     def __init__(self, config: NesyCVTConfig):
         super().__init__()
         self.config = config
-        self.stem = nn.Sequential(
-            nn.Conv2d(config.in_channels, config.embed_dim, kernel_size=3, stride=1, padding=1),
-            nn.BatchNorm2d(config.embed_dim),
-            nn.GELU(),
-            *[
-                DepthwiseResidualBlock(config.embed_dim, config.dropout)
-                for _ in range(sum(config.depths[:1]))
-            ],
+        self.stem = OverlappingStem(
+            config.in_channels,
+            config.dims[0],
+            stem_mode=config.stem_mode,
+            layer_norm_eps=config.layer_norm_eps,
         )
-        self.spectral_mixer = (
-            SpectralMixer(config.embed_dim, mode=config.spectral_mixer_mode)
-            if config.use_spectral_mixer
-            else None
-        )
-        self.transformer = nn.ModuleList(
-            TransformerBlock(config) for _ in range(sum(config.depths) if config.use_transformer else 0)
-        )
-        self.feature_norm = nn.LayerNorm(config.embed_dim, eps=config.layer_norm_eps)
-        self.concept_head = (
-            nn.Linear(config.embed_dim, config.concept_dim)
-            if config.use_concept_auxiliary
-            else None
-        )
-        self.rule_projection = None
-        if config.use_concept_auxiliary and config.reasoning_mode == "learned_projection":
-            self.rule_projection = nn.Linear(config.concept_dim, config.num_classes, bias=False)
-        if config.reasoning_mode == "cifar100_taxonomy":
-            from .taxonomy import CIFAR100_FINE_TO_COARSE
 
-            self.register_buffer(
-                "fine_to_coarse",
-                torch.tensor(CIFAR100_FINE_TO_COARSE, dtype=torch.long),
-            )
-        self.classifier = (
-            CosinePrototypeClassifier(config.embed_dim, config.num_classes)
-            if config.classifier_type == "cosine"
-            else nn.Linear(config.embed_dim, config.num_classes)
+        total_blocks = sum(config.depths)
+        dpr = (
+            torch.linspace(0.0, config.drop_path_rate, total_blocks).tolist()
+            if total_blocks > 1
+            else [0.0]
         )
+
+        stages: list[NesyCVTStage] = []
+        cursor = 0
+        for stage_idx in range(4):
+            depth = config.depths[stage_idx]
+            in_dim = config.dims[0] if stage_idx == 0 else config.dims[stage_idx - 1]
+            out_dim = config.dims[stage_idx]
+            stages.append(
+                NesyCVTStage(
+                    in_dim=in_dim,
+                    out_dim=out_dim,
+                    depth=depth,
+                    num_heads=config.num_heads[stage_idx],
+                    downsample=(stage_idx > 0),
+                    use_spectral=config.spectral_stages[stage_idx],
+                    config=config,
+                    drop_path_rates=dpr[cursor : cursor + depth],
+                )
+            )
+            cursor += depth
+        self.stages = nn.ModuleList(stages)
+
+        self.head_dim = (
+            config.dims[2] + config.dims[3] if config.use_multiscale_head else config.dims[3]
+        )
+        self.feature_norm = nn.LayerNorm(self.head_dim, eps=config.layer_norm_eps)
+        self.head_dropout = (
+            nn.Dropout(config.dropout) if config.dropout > 0.0 else nn.Identity()
+        )
+
+        self._build_heads(
+            num_classes=config.num_classes,
+            reasoning_mode=config.reasoning_mode,
+            concept_dim=config.concept_dim,
+            taxonomy_map=config.taxonomy_map,
+            taxonomy_rule_weight=config.taxonomy_rule_weight,
+            classifier_type=config.classifier_type,
+        )
+        self._init_weights()
+
+    @property
+    def concept_head(self) -> nn.Linear | None:
+        return self.reasoner.concept_head
+
+    @property
+    def fine_to_coarse(self) -> torch.Tensor | None:
+        return getattr(self.reasoner, "fine_to_coarse", None)
+
+    def _build_heads(
+        self,
+        *,
+        num_classes: int,
+        reasoning_mode: str,
+        concept_dim: int,
+        taxonomy_map: tuple[int, ...] | None,
+        taxonomy_rule_weight: float,
+        classifier_type: str,
+    ) -> None:
+        self.classifier: nn.Module = (
+            CosinePrototypeClassifier(self.head_dim, num_classes)
+            if classifier_type == "cosine"
+            else nn.Linear(self.head_dim, num_classes)
+        )
+        self.reasoner = SymbolicConceptReasoner(
+            self.head_dim,
+            num_classes,
+            mode=reasoning_mode,
+            concept_dim=concept_dim,
+            taxonomy_map=taxonomy_map,
+            taxonomy_rule_weight=taxonomy_rule_weight,
+        )
+
+    def _init_weights(self) -> None:
+        for module in self.modules():
+            if isinstance(module, (nn.Conv2d, nn.Linear)):
+                nn.init.trunc_normal_(module.weight, std=0.02)
+                if module.bias is not None:
+                    nn.init.zeros_(module.bias)
+
+    def reset_classifier(
+        self,
+        num_classes: int,
+        *,
+        reasoning_mode: str | None = None,
+        concept_dim: int | None = None,
+        taxonomy_map: tuple[int, ...] | list[int] | None = None,
+        classifier_type: str | None = None,
+    ) -> None:
+        """Cleanly adapt a pretrained NeSy-CVT backbone to any downstream dataset.
+
+        Preserves all backbone weights while replacing only the classifier and
+        Neuro-Symbolic reasoning head (no forward hooks or logit adapters needed).
+        """
+        new_mode = reasoning_mode or self.config.reasoning_mode
+        new_concepts = concept_dim or self.config.concept_dim
+        new_tax = (
+            tuple(taxonomy_map)
+            if taxonomy_map is not None
+            else (None if new_mode not in {"taxonomy", "cifar100_taxonomy"} else self.config.taxonomy_map)
+        )
+        new_cls_type = classifier_type or self.config.classifier_type
+
+        self.config = replace(
+            self.config,
+            num_classes=num_classes,
+            reasoning_mode=new_mode,
+            concept_dim=new_concepts,
+            taxonomy_map=new_tax,
+            classifier_type=new_cls_type,
+        )
+        device = next(self.parameters()).device
+        dtype = next(self.parameters()).dtype
+        self._build_heads(
+            num_classes=num_classes,
+            reasoning_mode=new_mode,
+            concept_dim=new_concepts,
+            taxonomy_map=new_tax,
+            taxonomy_rule_weight=self.config.taxonomy_rule_weight,
+            classifier_type=new_cls_type,
+        )
+        self.classifier.to(device=device, dtype=dtype)
+        self.reasoner.to(device=device, dtype=dtype)
+
+    def save_pretrained(self, path: str | Path) -> Path:
+        output_dir = Path(path)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        self.config.save_pretrained(output_dir)
+        torch.save(self.state_dict(), output_dir / "pytorch_model.bin")
+        return output_dir
 
     @classmethod
     def from_pretrained(
@@ -192,110 +312,76 @@ class NesyCVTForImageClassification(nn.Module):
         model.load_state_dict(state_dict, strict=True)
         return model
 
+    def forward_features(
+        self, pixel_values: torch.Tensor
+    ) -> tuple[torch.Tensor, list[torch.Tensor], torch.Tensor]:
+        """Extract pooled features, 4-stage pyramid feature maps, and spectral smoothness."""
+        x = self.stem(pixel_values)
+        feature_maps: list[torch.Tensor] = []
+        spectral_loss = pixel_values.new_zeros(())
+        for stage in self.stages:
+            x, s_loss = stage(x)
+            feature_maps.append(x)
+            spectral_loss = spectral_loss + s_loss
+
+        if self.config.use_multiscale_head:
+            pooled = torch.cat(
+                (feature_maps[2].mean(dim=(-2, -1)), feature_maps[3].mean(dim=(-2, -1))),
+                dim=-1,
+            )
+        else:
+            pooled = feature_maps[3].mean(dim=(-2, -1))
+
+        features = self.head_dropout(self.feature_norm(pooled))
+        return features, feature_maps, spectral_loss
+
     def forward(
         self,
         pixel_values: torch.Tensor,
         labels: torch.Tensor | None = None,
         concept_targets: torch.Tensor | None = None,
+        *,
+        return_feature_maps: bool = False,
     ) -> NesyCVTOutput:
-        x = self.stem(pixel_values)
-        if self.spectral_mixer is not None:
-            x, spectral_smoothness = self.spectral_mixer(x)
-        else:
-            spectral_smoothness = x.new_zeros(())
-        tokens = x.flatten(2).transpose(1, 2)
-        for block in self.transformer:
-            tokens = block(tokens)
-        features = self.feature_norm(tokens.mean(dim=1))
-        concept_logits = (
-            self.concept_head(features)
-            if self.concept_head is not None
-            else features.new_zeros((features.shape[0], self.config.concept_dim))
-        )
+        features, feature_maps, spectral_loss = self.forward_features(pixel_values)
         neural_logits = self.classifier(features)
-        reasoning_trace = None
-        if self.config.reasoning_mode == "cifar100_taxonomy":
-            concept_probabilities = torch.softmax(concept_logits, dim=-1)
-            concept_log_probabilities = torch.log_softmax(concept_logits, dim=-1)
-            rule_log_scores = concept_log_probabilities[:, self.fine_to_coarse]
-            logits = neural_logits + self.config.taxonomy_rule_weight * rule_log_scores
-            reasoning_trace = {
-                "neural_logits": neural_logits,
-                "concept_probabilities": concept_probabilities,
-                "rule_log_scores": rule_log_scores,
-                "fine_to_coarse": self.fine_to_coarse,
-            }
-        else:
-            logits = neural_logits
+        logits, concept_logits, trace = self.reasoner(features, neural_logits)
 
-        loss = None
+        loss: torch.Tensor | None = None
         components: dict[str, torch.Tensor] = {}
+
         if labels is not None:
-            cls_loss = F.cross_entropy(logits, labels)
-            concept_loss = None
-            if self.config.reasoning_mode == "cifar100_taxonomy":
-                neural_class_probabilities = torch.softmax(neural_logits, dim=-1)
-                coarse_from_classes = torch.zeros_like(concept_probabilities).scatter_add(
-                    1,
-                    self.fine_to_coarse.unsqueeze(0).expand(labels.shape[0], -1),
-                    neural_class_probabilities,
-                )
-                rule_loss = F.mse_loss(concept_probabilities, coarse_from_classes)
-                coarse_targets = (
-                    concept_targets.argmax(dim=-1).to(dtype=torch.long)
-                    if concept_targets is not None
-                    else self.fine_to_coarse[labels]
-                )
-                concept_loss = F.cross_entropy(concept_logits, coarse_targets)
-            elif self.rule_projection is not None:
-                rule_logits = self.rule_projection(torch.sigmoid(concept_logits))
-                rule_loss = F.cross_entropy(rule_logits, labels)
-            else:
-                rule_loss = cls_loss.new_zeros(())
+            cls_loss = F.cross_entropy(
+                logits, labels, label_smoothing=self.config.label_smoothing
+            )
+            components["classification"] = cls_loss
+            components["spectral"] = spectral_loss
+            loss = cls_loss + self.config.spectral_loss_weight * spectral_loss
+
             if isinstance(self.classifier, CosinePrototypeClassifier):
-                prototype_loss = 1.0 - F.cosine_similarity(
-                    F.normalize(features, dim=-1),
-                    F.normalize(self.classifier.prototypes[labels], dim=-1),
-                    dim=-1,
-                ).mean()
-            else:
-                prototype_loss = cls_loss.new_zeros(())
-            components = {
-                "classification": cls_loss,
-                "rule": rule_loss,
-                "prototype": prototype_loss,
-                "spectral": spectral_smoothness,
-            }
-            loss = cls_loss + self.config.spectral_loss_weight * spectral_smoothness
-            if self.config.reasoning_mode == "cifar100_taxonomy":
-                components["rule"] = rule_loss
-                components["concept"] = concept_loss
-                loss = loss + self.config.taxonomy_consistency_weight * rule_loss
-            elif self.rule_projection is not None:
-                loss = loss + self.config.rule_loss_weight * rule_loss
-            if isinstance(self.classifier, CosinePrototypeClassifier):
-                loss = loss + self.config.prototype_loss_weight * prototype_loss
-            if self.config.reasoning_mode == "cifar100_taxonomy":
-                loss = loss + self.config.concept_loss_weight * concept_loss
-            elif concept_targets is not None and self.concept_head is not None:
-                if self.config.concept_schema == "cifar100_coarse20":
-                    concept_loss = F.cross_entropy(
-                        concept_logits,
-                        concept_targets.argmax(dim=-1).to(dtype=torch.long),
-                    )
-                else:
-                    concept_loss = F.binary_cross_entropy_with_logits(
-                        concept_logits,
-                        concept_targets.to(dtype=concept_logits.dtype),
-                    )
-                components["concept"] = concept_loss
-                loss = loss + self.config.concept_loss_weight * concept_loss
+                proto_loss = self.classifier.prototype_alignment_loss(features, labels)
+                components["prototype"] = proto_loss
+                loss = loss + self.config.prototype_loss_weight * proto_loss
+
+            sym_loss, sym_components = self.reasoner.compute_auxiliary_losses(
+                concept_logits=concept_logits,
+                neural_logits=neural_logits,
+                labels=labels,
+                concept_targets=concept_targets,
+                rule_sparsity_weight=self.config.rule_sparsity_weight,
+                concept_diversity_weight=self.config.concept_diversity_weight,
+                concept_loss_weight=self.config.concept_loss_weight,
+                taxonomy_consistency_weight=self.config.taxonomy_consistency_weight,
+            )
+            components.update(sym_components)
+            loss = loss + sym_loss
 
         return NesyCVTOutput(
             logits=logits,
             concept_logits=concept_logits,
             features=features,
             loss=loss,
-            loss_components=components,
-            reasoning_trace=reasoning_trace,
+            loss_components=components if labels is not None else None,
+            reasoning_trace=trace,
+            feature_maps=feature_maps if return_feature_maps else None,
         )

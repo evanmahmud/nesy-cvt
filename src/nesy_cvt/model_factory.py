@@ -1,38 +1,70 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import Any
 
 from .config import NesyCVTConfig
 
-if TYPE_CHECKING:
-    from .model import NesyCVTForImageClassification
-
-MODEL_SIZE_PRESETS = {
-    "nano": {"embed_dim": 64, "depths": (1, 1), "num_heads": 4},
-    "tiny": {"embed_dim": 96, "depths": (2, 2), "num_heads": 4},
-    "small": {"embed_dim": 128, "depths": (3, 3), "num_heads": 4},
-    "base": {"embed_dim": 192, "depths": (4, 4), "num_heads": 6},
-    "large": {"embed_dim": 256, "depths": (6, 6), "num_heads": 8},
-    "xl": {"embed_dim": 320, "depths": (8, 8), "num_heads": 10},
+MODEL_SIZE_PRESETS: dict[str, dict[str, Any]] = {
+    "nano": {
+        "dims": (48, 96, 192, 384),
+        "depths": (2, 2, 4, 2),
+        "num_heads": (0, 0, 6, 12),
+        "drop_path_rate": 0.05,
+        "concept_dim": 24,
+    },
+    "tiny": {
+        "dims": (64, 128, 256, 512),
+        "depths": (2, 2, 6, 2),
+        "num_heads": (0, 0, 8, 16),
+        "drop_path_rate": 0.10,
+        "concept_dim": 32,
+    },
+    "small": {
+        "dims": (80, 160, 320, 640),
+        "depths": (2, 2, 8, 2),
+        "num_heads": (0, 0, 10, 20),
+        "drop_path_rate": 0.15,
+        "concept_dim": 48,
+    },
+    "base": {
+        "dims": (96, 192, 384, 768),
+        "depths": (3, 3, 9, 3),
+        "num_heads": (0, 0, 12, 24),
+        "drop_path_rate": 0.20,
+        "concept_dim": 64,
+    },
+    "large": {
+        "dims": (128, 256, 512, 1024),
+        "depths": (3, 3, 12, 3),
+        "num_heads": (0, 0, 16, 32),
+        "drop_path_rate": 0.30,
+        "concept_dim": 64,
+    },
+    "xl": {
+        "dims": (160, 320, 640, 1280),
+        "depths": (3, 3, 15, 3),
+        "num_heads": (0, 0, 20, 40),
+        "drop_path_rate": 0.35,
+        "concept_dim": 64,
+    },
 }
 
 MODEL_NAMES = (
     "nesy_cvt",
+    "nesy_cvt_nano",
     "nesy_cvt_tiny",
     "nesy_cvt_small",
     "nesy_cvt_base",
     "nesy_cvt_large",
-    "nesy_cvt_nano",
     "nesy_cvt_xl",
-    "nesy_cvt_coarse_concepts",
     "nesy_cvt_no_fft",
     "nesy_cvt_no_transformer",
-    "nesy_cvt_no_concept_auxiliary",
+    "nesy_cvt_no_rope",
+    "nesy_cvt_no_se",
+    "nesy_cvt_no_multiscale_head",
+    "nesy_cvt_no_symbolic",
     "nesy_cvt_linear_classifier",
-    "nesy_cvt_no_rule_fusion",
-    "nesy_cvt_no_hierarchy_consistency",
-    "nesy_cvt_no_coarse_supervision",
     "resnet18_cifar",
     "mobilenet_v3_small",
     "densenet121_cifar",
@@ -42,106 +74,104 @@ MODEL_NAMES = (
     "wide_resnet28x10_cifar",
 )
 
-TAXONOMY_ABLATIONS = {
-    "nesy_cvt_no_fft",
-    "nesy_cvt_no_transformer",
-    "nesy_cvt_no_concept_auxiliary",
-    "nesy_cvt_linear_classifier",
-    "nesy_cvt_no_rule_fusion",
-    "nesy_cvt_no_hierarchy_consistency",
-    "nesy_cvt_no_coarse_supervision",
+ABLATION_OVERRIDES: dict[str, dict[str, Any]] = {
+    "no_fft": {"use_spectral_mixer": False},
+    "no_spectral": {"use_spectral_mixer": False},
+    "no_transformer": {"use_transformer": False},
+    "no_rope": {"use_rope": False},
+    "no_se": {"use_se": False},
+    "no_multiscale_head": {"use_multiscale_head": False},
+    "no_symbolic": {"reasoning_mode": "none"},
+    "linear_classifier": {"classifier_type": "linear"},
 }
+
+
+def get_ablation_config(base_config: NesyCVTConfig, ablation: str) -> NesyCVTConfig:
+    """Return a clean single-factor ablation config for rigorous empirical evaluation."""
+    if ablation not in ABLATION_OVERRIDES:
+        raise ValueError(
+            f"Unknown ablation {ablation!r}; choose from {', '.join(ABLATION_OVERRIDES)}"
+        )
+    return replace(base_config, **ABLATION_OVERRIDES[ablation])
 
 
 def config_for_model(model_name: str, config: NesyCVTConfig) -> NesyCVTConfig:
     """Return the architecture config for a named benchmark variant."""
     size = model_name.removeprefix("nesy_cvt_")
     if size in MODEL_SIZE_PRESETS:
-        return replace(
-            config,
-            model_size=size,
-            concept_dim=20,
-            concept_schema="cifar100_coarse20",
-            reasoning_mode="cifar100_taxonomy",
-            **MODEL_SIZE_PRESETS[size],
-        )
-    if model_name in TAXONOMY_ABLATIONS:
-        if model_name == "nesy_cvt_no_concept_auxiliary":
-            return replace(
-                config,
-                model_size="tiny",
-                concept_dim=32,
-                concept_schema="latent",
-                reasoning_mode="learned_projection",
-                use_concept_auxiliary=False,
-                **MODEL_SIZE_PRESETS["tiny"],
-            )
-        return replace(
-            config,
-            model_size="tiny",
-            concept_dim=20,
-            concept_schema="cifar100_coarse20",
-            reasoning_mode="cifar100_taxonomy",
-            **MODEL_SIZE_PRESETS["tiny"],
-        )
-    if model_name == "nesy_cvt_coarse_concepts":
-        return replace(config, concept_dim=20, concept_schema="cifar100_coarse20")
+        stem_mode = "cifar" if config.image_size <= 64 else config.stem_mode
+        overrides = dict(MODEL_SIZE_PRESETS[size])
+        if config.reasoning_mode == "cifar100_taxonomy":
+            overrides["concept_dim"] = 20
+        return replace(config, model_size=size, stem_mode=stem_mode, **overrides)
+
+    if size in ABLATION_OVERRIDES:
+        base = config_for_model("nesy_cvt_tiny", config)
+        return replace(base, **ABLATION_OVERRIDES[size])
+
     return config
 
 
-def create_model(size: str = "tiny", *, num_classes: int = 100, **config_overrides):
-    """Create a randomly initialized NeSy-CVT CIFAR-100 model using a size preset."""
+def create_model(
+    size: str = "tiny",
+    *,
+    num_classes: int = 1000,
+    image_size: int = 224,
+    stem_mode: str | None = None,
+    reasoning_mode: str = "soft_logic",
+    **config_overrides: Any,
+):
+    """Create a randomly initialized NeSy-CVT model using a size preset.
+
+    Automatically selects ``stem_mode='cifar'`` when ``image_size <= 64`` unless
+    explicitly overridden.
+    """
     if size not in MODEL_SIZE_PRESETS:
         raise ValueError(
-            f"Unknown model size {size!r}; choose nano, tiny, small, base, large, or xl"
+            f"Unknown model size {size!r}; choose from {', '.join(MODEL_SIZE_PRESETS)}"
         )
 
     from .model import NesyCVTForImageClassification
 
-    reasoning_mode = config_overrides.pop("reasoning_mode", "cifar100_taxonomy")
-    values = {
-        "num_classes": num_classes,
+    resolved_stem = stem_mode or ("cifar" if image_size <= 64 else "standard")
+    values: dict[str, Any] = {
         "model_size": size,
+        "num_classes": num_classes,
+        "image_size": image_size,
+        "stem_mode": resolved_stem,
         "reasoning_mode": reasoning_mode,
         **MODEL_SIZE_PRESETS[size],
     }
     if reasoning_mode == "cifar100_taxonomy":
-        values.update(concept_dim=20, concept_schema="cifar100_coarse20")
+        values["concept_dim"] = 20
     values.update(config_overrides)
-    # Custom dimensions should not continue to claim one of the stock presets.
-    if any(key in config_overrides for key in ("embed_dim", "depths", "num_heads")):
+    if any(key in config_overrides for key in ("dims", "depths", "num_heads")):
         values["model_size"] = "custom"
     return NesyCVTForImageClassification(NesyCVTConfig(**values))
 
 
-def nesy_cvt_tiny(*, num_classes: int = 100, **config_overrides):
-    """Create a randomly initialized NeSy-CVT Tiny CIFAR-100 classifier."""
-    return create_model("tiny", num_classes=num_classes, **config_overrides)
+def nesy_cvt_nano(*, num_classes: int = 1000, image_size: int = 224, **config_overrides: Any):
+    return create_model("nano", num_classes=num_classes, image_size=image_size, **config_overrides)
 
 
-def nesy_cvt_nano(*, num_classes: int = 100, **config_overrides):
-    """Create a randomly initialized NeSy-CVT Nano CIFAR-100 classifier."""
-    return create_model("nano", num_classes=num_classes, **config_overrides)
+def nesy_cvt_tiny(*, num_classes: int = 1000, image_size: int = 224, **config_overrides: Any):
+    return create_model("tiny", num_classes=num_classes, image_size=image_size, **config_overrides)
 
 
-def nesy_cvt_small(*, num_classes: int = 100, **config_overrides):
-    """Create a randomly initialized NeSy-CVT Small CIFAR-100 classifier."""
-    return create_model("small", num_classes=num_classes, **config_overrides)
+def nesy_cvt_small(*, num_classes: int = 1000, image_size: int = 224, **config_overrides: Any):
+    return create_model("small", num_classes=num_classes, image_size=image_size, **config_overrides)
 
 
-def nesy_cvt_base(*, num_classes: int = 100, **config_overrides):
-    """Create a randomly initialized NeSy-CVT Base CIFAR-100 classifier."""
-    return create_model("base", num_classes=num_classes, **config_overrides)
+def nesy_cvt_base(*, num_classes: int = 1000, image_size: int = 224, **config_overrides: Any):
+    return create_model("base", num_classes=num_classes, image_size=image_size, **config_overrides)
 
 
-def nesy_cvt_large(*, num_classes: int = 100, **config_overrides):
-    """Create a randomly initialized NeSy-CVT Large CIFAR-100 classifier."""
-    return create_model("large", num_classes=num_classes, **config_overrides)
+def nesy_cvt_large(*, num_classes: int = 1000, image_size: int = 224, **config_overrides: Any):
+    return create_model("large", num_classes=num_classes, image_size=image_size, **config_overrides)
 
 
-def nesy_cvt_xl(*, num_classes: int = 100, **config_overrides):
-    """Create a randomly initialized NeSy-CVT XL CIFAR-100 classifier."""
-    return create_model("xl", num_classes=num_classes, **config_overrides)
+def nesy_cvt_xl(*, num_classes: int = 1000, image_size: int = 224, **config_overrides: Any):
+    return create_model("xl", num_classes=num_classes, image_size=image_size, **config_overrides)
 
 
 def load_pretrained(
@@ -151,11 +181,8 @@ def load_pretrained(
     device: str | None = None,
     revision: str | None = None,
     token: str | None = None,
-) -> NesyCVTForImageClassification:
-    """Load a trained Hub variant and return it in evaluation mode.
-
-    Use ``nesy_cvt_tiny()`` (or another size constructor) for random initialization.
-    """
+):
+    """Load a trained Hub variant and return it in evaluation mode."""
     if size not in MODEL_SIZE_PRESETS:
         choices = ", ".join(MODEL_SIZE_PRESETS)
         raise ValueError(f"Unknown pretrained size {size!r}; choose one of: {choices}")
@@ -174,20 +201,11 @@ def load_pretrained(
 
 
 def build_classifier(model_name: str, config: NesyCVTConfig):
-    """Build NeSy-CVT or a torchvision reference model for CIFAR-sized inputs."""
+    """Build NeSy-CVT or a torchvision reference model."""
     if model_name.startswith("nesy_cvt"):
         from .model import NesyCVTForImageClassification
 
         model_config = config_for_model(model_name, config)
-        ablations = {
-            "nesy_cvt_no_fft": {"use_spectral_mixer": False},
-            "nesy_cvt_no_transformer": {"use_transformer": False},
-            "nesy_cvt_linear_classifier": {"classifier_type": "linear"},
-        }
-        if model_name in ablations:
-            from dataclasses import replace
-
-            model_config = replace(model_config, **ablations[model_name])
         return NesyCVTForImageClassification(model_config)
 
     try:
@@ -199,12 +217,7 @@ def build_classifier(model_name: str, config: NesyCVTConfig):
     if model_name == "resnet18_cifar":
         model = models.resnet18(weights=None, num_classes=config.num_classes)
         model.conv1 = nn.Conv2d(
-            config.in_channels,
-            64,
-            kernel_size=3,
-            stride=1,
-            padding=1,
-            bias=False,
+            config.in_channels, 64, kernel_size=3, stride=1, padding=1, bias=False
         )
         model.maxpool = nn.Identity()
         return model
@@ -217,12 +230,7 @@ def build_classifier(model_name: str, config: NesyCVTConfig):
     if model_name == "densenet121_cifar":
         model = models.densenet121(weights=None, num_classes=config.num_classes)
         model.features.conv0 = nn.Conv2d(
-            config.in_channels,
-            64,
-            kernel_size=3,
-            stride=1,
-            padding=1,
-            bias=False,
+            config.in_channels, 64, kernel_size=3, stride=1, padding=1, bias=False
         )
         model.features.pool0 = nn.Identity()
         return model
