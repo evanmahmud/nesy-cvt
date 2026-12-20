@@ -9,11 +9,11 @@ __all__ = [
     "create_model",
     "get_ablation_config",
     "load_pretrained",
-    "nesy_cvt_nano",
-    "nesy_cvt_tiny",
-    "nesy_cvt_small",
     "nesy_cvt_base",
     "nesy_cvt_large",
+    "nesy_cvt_nano",
+    "nesy_cvt_small",
+    "nesy_cvt_tiny",
     "nesy_cvt_xl",
 ]
 
