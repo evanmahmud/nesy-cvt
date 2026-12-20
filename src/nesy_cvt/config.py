@@ -176,6 +176,8 @@ class NesyCVTConfig:
         if self.reasoning_mode == "cifar100_taxonomy":
             if self.num_classes != 100 or self.concept_dim != 20:
                 raise ValueError("cifar100_taxonomy requires num_classes=100 and concept_dim=20")
+            if self.concept_schema == "latent":
+                object.__setattr__(self, "concept_schema", "cifar100_coarse20")
         elif self.reasoning_mode == "taxonomy":
             if self.taxonomy_map is None:
                 raise ValueError("taxonomy_map is required when reasoning_mode='taxonomy'")
@@ -187,6 +189,10 @@ class NesyCVTConfig:
                 raise ValueError(
                     f"all taxonomy_map entries must be in [0, concept_dim={self.concept_dim})"
                 )
+            if self.concept_schema == "latent":
+                object.__setattr__(self, "concept_schema", "taxonomy")
+        elif self.reasoning_mode == "attributes" and self.concept_schema == "latent":
+            object.__setattr__(self, "concept_schema", "attributes")
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
