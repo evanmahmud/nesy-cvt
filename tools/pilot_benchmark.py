@@ -274,15 +274,17 @@ def build_transforms(image_size: int):
     from torchvision import transforms as T
 
     if image_size <= 32:
+        cifar_norm = T.Normalize(mean=(0.5071, 0.4867, 0.4408), std=(0.2675, 0.2565, 0.2761))
         train_tf = T.Compose(
             [
                 T.RandomCrop(image_size, padding=4),
                 T.RandomHorizontalFlip(),
                 T.AutoAugment(T.AutoAugmentPolicy.CIFAR10),
                 T.ToTensor(),
+                cifar_norm,
             ]
         )
-        val_tf = T.Compose([T.ToTensor()])
+        val_tf = T.Compose([T.ToTensor(), cifar_norm])
     else:
         train_tf = T.Compose(
             [
@@ -476,7 +478,7 @@ def make_param_groups(model: nn.Module, weight_decay: float) -> list[dict[str, A
     for name, param in model.named_parameters():
         if not param.requires_grad:
             continue
-        if param.ndim <= 1 or name.endswith(".bias") or "norm" in name or "gamma" in name or "logit_scale" in name:
+        if param.ndim <= 1 or name.endswith(".bias") or "norm" in name or "gamma" in name or "logit_scale" in name or "proto_weight" in name:
             no_decay.append(param)
         else:
             decay.append(param)

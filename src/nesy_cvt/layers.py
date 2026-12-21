@@ -43,7 +43,11 @@ class DropPath(nn.Module):
 
 
 class SqueezeExcite(nn.Module):
-    """Dual Channel + Spatial Saliency Attention (CBAM-style eye-catching gate)."""
+    """Centered Residual Dual Channel + Spatial Saliency Attention.
+
+    Uses ``1 + 0.5 * tanh(...)`` gates so initialization is an exact 1.0x pass-through
+    (no 0.25x sigmoid startup attenuation) while allowing dynamic 0.5x..1.5x gating.
+    """
 
     def __init__(self, channels: int, reduction: int = 4):
         super().__init__()
@@ -55,9 +59,9 @@ class SqueezeExcite(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         avg_c = self.fc2(F.silu(self.fc1(x.mean(dim=(-2, -1), keepdim=True))))
         max_c = self.fc2(F.silu(self.fc1(x.amax(dim=(-2, -1), keepdim=True))))
-        x = x * torch.sigmoid(avg_c + max_c)
+        x = x * (1.0 + 0.5 * torch.tanh(avg_c + max_c))
         spatial_desc = torch.cat((x.mean(dim=1, keepdim=True), x.amax(dim=1, keepdim=True)), dim=1)
-        return x * torch.sigmoid(self.spatial_gate(spatial_desc))
+        return x * (1.0 + 0.5 * torch.tanh(self.spatial_gate(spatial_desc)))
 
 
 class SpectralMixer(nn.Module):
@@ -122,14 +126,14 @@ class ConvNeXtBlock(nn.Module):
         super().__init__()
         hidden = int(dim * mlp_ratio)
         self.dwconv = nn.Conv2d(
-            dim, dim, kernel_size=kernel_size, padding=kernel_size // 2, groups=dim
+            dim, dim, kernel_size=kernel_size, padding=kernel_size // 2, groups=dim, bias=False
         )
         self.dwconv_local = (
-            nn.Conv2d(dim, dim, kernel_size=3, padding=1, groups=dim)
+            nn.Conv2d(dim, dim, kernel_size=3, padding=1, groups=dim, bias=False)
             if kernel_size > 3
             else None
         )
-        self.norm = LayerNorm2d(dim, eps=layer_norm_eps)
+        self.norm = nn.BatchNorm2d(dim)
         self.pwconv1 = nn.Conv2d(dim, hidden, kernel_size=1)
         self.act = nn.GELU()
         self.drop1 = nn.Dropout(dropout) if dropout > 0.0 else nn.Identity()
@@ -225,18 +229,17 @@ class HybridAttentionBlock(nn.Module):
         self.cpe = nn.Conv2d(dim, dim, kernel_size=3, padding=1, groups=dim)
         self.norm1 = nn.LayerNorm(dim, eps=layer_norm_eps)
         self.qkv = nn.Linear(dim, dim * 3)
+        self.q_norm = nn.LayerNorm(self.head_dim, eps=layer_norm_eps)
+        self.k_norm = nn.LayerNorm(self.head_dim, eps=layer_norm_eps)
         self.proj = nn.Linear(dim, dim)
         self.proj_drop = nn.Dropout(dropout) if dropout > 0.0 else nn.Identity()
 
         self.norm2 = nn.LayerNorm(dim, eps=layer_norm_eps)
-        hidden = int(dim * mlp_ratio)
-        self.mlp = nn.Sequential(
-            nn.Linear(dim, hidden),
-            nn.GELU(),
-            nn.Dropout(dropout) if dropout > 0.0 else nn.Identity(),
-            nn.Linear(hidden, dim),
-            nn.Dropout(dropout) if dropout > 0.0 else nn.Identity(),
-        )
+        swiglu_hidden = max(8, int(dim * mlp_ratio * 2 / 3) // 8 * 8)
+        self.mlp_gate_up = nn.Linear(dim, swiglu_hidden * 2)
+        self.mlp_drop1 = nn.Dropout(dropout) if dropout > 0.0 else nn.Identity()
+        self.mlp_down = nn.Linear(swiglu_hidden, dim)
+        self.mlp_drop2 = nn.Dropout(dropout) if dropout > 0.0 else nn.Identity()
 
         self.gamma1 = (
             nn.Parameter(layer_scale_init * torch.ones(dim)) if layer_scale_init > 0 else None
@@ -255,6 +258,8 @@ class HybridAttentionBlock(nn.Module):
             batch, height * width, 3, self.num_heads, self.head_dim
         )
         q, k, v = qkv.permute(2, 0, 3, 1, 4).unbind(0)
+        q = self.q_norm(q)
+        k = self.k_norm(k)
 
         if self.use_rope:
             q, k = _apply_2d_rope(q, k, height, width)
@@ -271,7 +276,8 @@ class HybridAttentionBlock(nn.Module):
             attn_out = self.gamma1 * attn_out
         tokens = tokens + self.drop_path(attn_out)
 
-        mlp_out = self.mlp(self.norm2(tokens))
+        gate, up = self.mlp_gate_up(self.norm2(tokens)).chunk(2, dim=-1)
+        mlp_out = self.mlp_drop2(self.mlp_down(self.mlp_drop1(F.silu(gate) * up)))
         if self.gamma2 is not None:
             mlp_out = self.gamma2 * mlp_out
         tokens = tokens + self.drop_path(mlp_out)
@@ -294,21 +300,21 @@ class OverlappingStem(nn.Module):
         if stem_mode == "standard":
             mid = max(embed_dim // 2, 32)
             self.net = nn.Sequential(
-                nn.Conv2d(in_channels, mid, kernel_size=3, stride=2, padding=1),
-                LayerNorm2d(mid, eps=layer_norm_eps),
+                nn.Conv2d(in_channels, mid, kernel_size=3, stride=2, padding=1, bias=False),
+                nn.BatchNorm2d(mid),
                 nn.GELU(),
-                nn.Conv2d(mid, embed_dim, kernel_size=3, stride=2, padding=1),
-                LayerNorm2d(embed_dim, eps=layer_norm_eps),
+                nn.Conv2d(mid, embed_dim, kernel_size=3, stride=2, padding=1, bias=False),
+                nn.BatchNorm2d(embed_dim),
                 nn.GELU(),
             )
         else:
             mid = max(embed_dim // 2, 32)
             self.net = nn.Sequential(
-                nn.Conv2d(in_channels, mid, kernel_size=3, stride=1, padding=1),
-                LayerNorm2d(mid, eps=layer_norm_eps),
+                nn.Conv2d(in_channels, mid, kernel_size=3, stride=1, padding=1, bias=False),
+                nn.BatchNorm2d(mid),
                 nn.GELU(),
-                nn.Conv2d(mid, embed_dim, kernel_size=3, stride=1, padding=1),
-                LayerNorm2d(embed_dim, eps=layer_norm_eps),
+                nn.Conv2d(mid, embed_dim, kernel_size=3, stride=1, padding=1, bias=False),
+                nn.BatchNorm2d(embed_dim),
                 nn.GELU(),
             )
 
@@ -317,15 +323,20 @@ class OverlappingStem(nn.Module):
 
 
 class DownsampleLayer(nn.Module):
-    """Stride-2 3x3 convolutional downsampling between pyramid stages."""
+    """Anti-aliased dual-path downsampling (stride-2 3x3 conv + AvgPool2d 1x1 shortcut)."""
 
     def __init__(self, in_dim: int, out_dim: int, *, layer_norm_eps: float = 1e-6):
         super().__init__()
-        self.norm = LayerNorm2d(in_dim, eps=layer_norm_eps)
-        self.conv = nn.Conv2d(in_dim, out_dim, kernel_size=3, stride=2, padding=1)
+        self.conv = nn.Conv2d(in_dim, out_dim, kernel_size=3, stride=2, padding=1, bias=False)
+        self.norm = nn.BatchNorm2d(out_dim)
+        self.pool_skip = nn.Sequential(
+            nn.AvgPool2d(kernel_size=2, stride=2, ceil_mode=True),
+            nn.Conv2d(in_dim, out_dim, kernel_size=1, bias=False),
+            nn.BatchNorm2d(out_dim),
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.conv(self.norm(x))
+        return self.norm(self.conv(x)) + self.pool_skip(x)
 
 
 class SaliencyAttentionPool2d(nn.Module):

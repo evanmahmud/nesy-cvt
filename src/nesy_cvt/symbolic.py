@@ -9,20 +9,23 @@ from torch import nn
 
 
 class CosinePrototypeClassifier(nn.Module):
-    """Sub-center normalized cosine-similarity prototype classifier with bounded temperature.
+    """Hybrid Linear + Sub-Center Cosine Prototype Classifier with bounded temperature.
 
-    Stores ``num_sub_centers`` prototypes per class so each category can represent
-    multiple poses, viewpoints, or visual sub-modes cleanly.
+    Combines an unconstrained linear head for rapid early-epoch class separation with
+    ``num_sub_centers`` normalized cosine prototypes per class for tight multi-modal
+    decision boundaries and calibrated margins.
     """
 
     def __init__(self, embed_dim: int, num_classes: int, num_sub_centers: int = 2):
         super().__init__()
         self.num_classes = num_classes
         self.num_sub_centers = num_sub_centers
+        self.linear_head = nn.Linear(embed_dim, num_classes)
         self.prototypes = nn.Parameter(
             torch.randn(num_classes, num_sub_centers, embed_dim) * 0.02
         )
         self.logit_scale = nn.Parameter(torch.tensor(16.0))
+        self.proto_weight = nn.Parameter(torch.tensor(0.5))
 
     def _class_similarities(self, features: torch.Tensor) -> torch.Tensor:
         f_norm = F.normalize(features, dim=-1)  # (B, D)
@@ -31,8 +34,9 @@ class CosinePrototypeClassifier(nn.Module):
         return sim_all.max(dim=-1).values  # (B, C)
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
-        sim = self._class_similarities(features)
-        return self.logit_scale.clamp(1.0, 50.0) * sim
+        linear_logits = self.linear_head(features)
+        proto_logits = self.logit_scale.clamp(1.0, 50.0) * self._class_similarities(features)
+        return linear_logits + self.proto_weight.clamp(0.1, 2.0) * proto_logits
 
     def prototype_alignment_loss(
         self,

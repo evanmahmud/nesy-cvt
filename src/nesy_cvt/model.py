@@ -164,6 +164,15 @@ class NesyCVTForImageClassification(nn.Module):
             if config.use_multiscale_head
             else None
         )
+        self.fpn_s2_proj = (
+            nn.Sequential(
+                nn.Conv2d(config.dims[1], config.dims[2], kernel_size=3, stride=2, padding=1, bias=False),
+                nn.BatchNorm2d(config.dims[2]),
+                nn.GELU(),
+            )
+            if config.use_multiscale_head
+            else None
+        )
         self.pool_s3 = (
             SaliencyAttentionPool2d(config.dims[2]) if config.use_multiscale_head else None
         )
@@ -206,6 +215,7 @@ class NesyCVTForImageClassification(nn.Module):
             if classifier_type == "cosine"
             else nn.Linear(self.head_dim, num_classes)
         )
+        self.aux_head = nn.Linear(self.config.dims[2], num_classes)
         self.reasoner = SymbolicConceptReasoner(
             self.head_dim,
             num_classes,
@@ -264,6 +274,7 @@ class NesyCVTForImageClassification(nn.Module):
             classifier_type=new_cls_type,
         )
         self.classifier.to(device=device, dtype=dtype)
+        self.aux_head.to(device=device, dtype=dtype)
         self.reasoner.to(device=device, dtype=dtype)
 
     def save_pretrained(self, path: str | Path) -> Path:
@@ -338,7 +349,13 @@ class NesyCVTForImageClassification(nn.Module):
         if self.config.use_multiscale_head and self.fpn_top_proj is not None and self.pool_s3 is not None:
             s3 = feature_maps[2]
             top_down = F.interpolate(self.fpn_top_proj(feature_maps[3]), size=s3.shape[-2:], mode="bilinear", align_corners=False)
-            p3, sal3 = self.pool_s3(s3 + top_down)
+            fused_s3 = s3 + top_down
+            if self.fpn_s2_proj is not None:
+                bottom_up = self.fpn_s2_proj(feature_maps[1])
+                if bottom_up.shape[-2:] != s3.shape[-2:]:
+                    bottom_up = F.interpolate(bottom_up, size=s3.shape[-2:], mode="bilinear", align_corners=False)
+                fused_s3 = fused_s3 + bottom_up
+            p3, sal3 = self.pool_s3(fused_s3)
             pooled = torch.cat((p3, p4), dim=-1)
             saliency_map = sal3
         else:
@@ -389,6 +406,17 @@ class NesyCVTForImageClassification(nn.Module):
             components["classification"] = cls_loss
             components["spectral"] = spectral_loss
             loss = cls_loss + self.config.spectral_loss_weight * spectral_loss
+
+            if self.training:
+                s3_pool = feature_maps[2].mean(dim=(-2, -1))
+                aux_logits = self.aux_head(s3_pool)
+                aux_loss = F.cross_entropy(
+                    aux_logits,
+                    labels,
+                    label_smoothing=self.config.label_smoothing,
+                )
+                components["aux_deep_supervision"] = aux_loss
+                loss = loss + 0.25 * aux_loss
 
             if isinstance(self.classifier, CosinePrototypeClassifier):
                 proto_loss = self.classifier.prototype_alignment_loss(

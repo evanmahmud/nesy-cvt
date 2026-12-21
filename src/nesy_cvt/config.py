@@ -51,7 +51,7 @@ class NesyCVTConfig:
     use_se: bool = True
     dropout: float = 0.0
     drop_path_rate: float = 0.1
-    layer_scale_init: float = 1e-2
+    layer_scale_init: float = 0.5
     layer_norm_eps: float = 1e-6
 
     # Multi-scale pooling & neural classifier
