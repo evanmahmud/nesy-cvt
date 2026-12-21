@@ -43,19 +43,21 @@ class DropPath(nn.Module):
 
 
 class SqueezeExcite(nn.Module):
-    """Lightweight channel recalibration block."""
+    """Dual Channel + Spatial Saliency Attention (CBAM-style eye-catching gate)."""
 
     def __init__(self, channels: int, reduction: int = 4):
         super().__init__()
         hidden = max(channels // reduction, 16)
         self.fc1 = nn.Conv2d(channels, hidden, kernel_size=1)
         self.fc2 = nn.Conv2d(hidden, channels, kernel_size=1)
+        self.spatial_gate = nn.Conv2d(2, 1, kernel_size=7, padding=3)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        scale = x.mean(dim=(-2, -1), keepdim=True)
-        scale = F.silu(self.fc1(scale))
-        scale = torch.sigmoid(self.fc2(scale))
-        return x * scale
+        avg_c = self.fc2(F.silu(self.fc1(x.mean(dim=(-2, -1), keepdim=True))))
+        max_c = self.fc2(F.silu(self.fc1(x.amax(dim=(-2, -1), keepdim=True))))
+        x = x * torch.sigmoid(avg_c + max_c)
+        spatial_desc = torch.cat((x.mean(dim=1, keepdim=True), x.amax(dim=1, keepdim=True)), dim=1)
+        return x * torch.sigmoid(self.spatial_gate(spatial_desc))
 
 
 class SpectralMixer(nn.Module):
@@ -122,6 +124,11 @@ class ConvNeXtBlock(nn.Module):
         self.dwconv = nn.Conv2d(
             dim, dim, kernel_size=kernel_size, padding=kernel_size // 2, groups=dim
         )
+        self.dwconv_local = (
+            nn.Conv2d(dim, dim, kernel_size=3, padding=1, groups=dim)
+            if kernel_size > 3
+            else None
+        )
         self.norm = LayerNorm2d(dim, eps=layer_norm_eps)
         self.pwconv1 = nn.Conv2d(dim, hidden, kernel_size=1)
         self.act = nn.GELU()
@@ -138,7 +145,7 @@ class ConvNeXtBlock(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         residual = x
-        x = self.dwconv(x)
+        x = self.dwconv(x) + self.dwconv_local(x) if self.dwconv_local is not None else self.dwconv(x)
         x = self.norm(x)
         x = self.pwconv1(x)
         x = self.act(x)
@@ -295,8 +302,12 @@ class OverlappingStem(nn.Module):
                 nn.GELU(),
             )
         else:
+            mid = max(embed_dim // 2, 32)
             self.net = nn.Sequential(
-                nn.Conv2d(in_channels, embed_dim, kernel_size=3, stride=1, padding=1),
+                nn.Conv2d(in_channels, mid, kernel_size=3, stride=1, padding=1),
+                LayerNorm2d(mid, eps=layer_norm_eps),
+                nn.GELU(),
+                nn.Conv2d(mid, embed_dim, kernel_size=3, stride=1, padding=1),
                 LayerNorm2d(embed_dim, eps=layer_norm_eps),
                 nn.GELU(),
             )
@@ -315,3 +326,27 @@ class DownsampleLayer(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.conv(self.norm(x))
+
+
+class SaliencyAttentionPool2d(nn.Module):
+    """Foreground-focused spatial attention pooling returning pooled features and saliency map."""
+
+    def __init__(self, dim: int):
+        super().__init__()
+        hidden = max(dim // 4, 16)
+        self.attn = nn.Sequential(
+            nn.Conv2d(dim, hidden, kernel_size=1),
+            nn.GELU(),
+            nn.Conv2d(hidden, 1, kernel_size=1),
+        )
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        batch, channels, height, width = x.shape
+        attn_logits = self.attn(x).reshape(batch, 1, height * width)
+        weights = torch.softmax(attn_logits, dim=-1)
+        saliency_map = weights.reshape(batch, 1, height, width)
+        attn_pooled = (x.reshape(batch, channels, height * width) * weights).sum(dim=-1)
+        avg_pooled = x.mean(dim=(-2, -1))
+        max_pooled = x.amax(dim=(-2, -1))
+        pooled = 0.5 * attn_pooled + 0.25 * avg_pooled + 0.25 * max_pooled
+        return pooled, saliency_map

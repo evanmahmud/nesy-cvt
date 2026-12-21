@@ -51,13 +51,15 @@ class NesyCVTConfig:
     use_se: bool = True
     dropout: float = 0.0
     drop_path_rate: float = 0.1
-    layer_scale_init: float = 1e-5
+    layer_scale_init: float = 1e-2
     layer_norm_eps: float = 1e-6
 
     # Multi-scale pooling & neural classifier
     use_multiscale_head: bool = True
     classifier_type: str = "cosine"  # "cosine" or "linear"
     prototype_loss_weight: float = 0.05
+    error_focus_gamma: float = 0.5
+    hard_negative_margin: float = 0.15
 
     # Dataset-agnostic Neuro-Symbolic reasoning
     reasoning_mode: str = "soft_logic"  # "soft_logic", "taxonomy", "cifar100_taxonomy", "attributes", "none"
@@ -148,6 +150,8 @@ class NesyCVTConfig:
             ("layer_norm_eps", self.layer_norm_eps),
             ("spectral_loss_weight", self.spectral_loss_weight),
             ("prototype_loss_weight", self.prototype_loss_weight),
+            ("error_focus_gamma", self.error_focus_gamma),
+            ("hard_negative_margin", self.hard_negative_margin),
             ("taxonomy_rule_weight", self.taxonomy_rule_weight),
             ("taxonomy_consistency_weight", self.taxonomy_consistency_weight),
             ("rule_sparsity_weight", self.rule_sparsity_weight),

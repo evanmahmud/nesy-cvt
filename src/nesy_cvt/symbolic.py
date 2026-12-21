@@ -9,29 +9,48 @@ from torch import nn
 
 
 class CosinePrototypeClassifier(nn.Module):
-    """Normalized cosine-similarity prototype classifier with bounded temperature."""
+    """Sub-center normalized cosine-similarity prototype classifier with bounded temperature.
 
-    def __init__(self, embed_dim: int, num_classes: int):
+    Stores ``num_sub_centers`` prototypes per class so each category can represent
+    multiple poses, viewpoints, or visual sub-modes cleanly.
+    """
+
+    def __init__(self, embed_dim: int, num_classes: int, num_sub_centers: int = 2):
         super().__init__()
-        self.prototypes = nn.Parameter(torch.randn(num_classes, embed_dim) * 0.02)
-        self.logit_scale = nn.Parameter(torch.tensor(10.0))
+        self.num_classes = num_classes
+        self.num_sub_centers = num_sub_centers
+        self.prototypes = nn.Parameter(
+            torch.randn(num_classes, num_sub_centers, embed_dim) * 0.02
+        )
+        self.logit_scale = nn.Parameter(torch.tensor(16.0))
+
+    def _class_similarities(self, features: torch.Tensor) -> torch.Tensor:
+        f_norm = F.normalize(features, dim=-1)  # (B, D)
+        p_norm = F.normalize(self.prototypes, dim=-1)  # (C, K, D)
+        sim_all = torch.einsum("bd,ckd->bck", f_norm, p_norm)  # (B, C, K)
+        return sim_all.max(dim=-1).values  # (B, C)
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
-        features = F.normalize(features, dim=-1)
-        prototypes = F.normalize(self.prototypes, dim=-1)
-        return self.logit_scale.clamp(1.0, 50.0) * (features @ prototypes.t())
+        sim = self._class_similarities(features)
+        return self.logit_scale.clamp(1.0, 50.0) * sim
 
     def prototype_alignment_loss(
-        self, features: torch.Tensor, labels: torch.Tensor
+        self,
+        features: torch.Tensor,
+        labels: torch.Tensor,
+        *,
+        hard_negative_margin: float = 0.15,
     ) -> torch.Tensor:
-        return (
-            1.0
-            - F.cosine_similarity(
-                F.normalize(features, dim=-1),
-                F.normalize(self.prototypes[labels], dim=-1),
-                dim=-1,
-            ).mean()
-        )
+        sim = self._class_similarities(features)  # (B, C)
+        pos_sim = sim.gather(1, labels.unsqueeze(1)).squeeze(1)
+        pull_loss = (1.0 - pos_sim).mean()
+        if hard_negative_margin <= 0.0 or sim.shape[1] <= 1:
+            return pull_loss
+        # Hard-negative mining: push each sample away from its highest-scoring WRONG class prototype
+        neg_mask = F.one_hot(labels, num_classes=sim.shape[1]).bool()
+        hard_neg_sim = sim.masked_fill(neg_mask, -2.0).max(dim=-1).values
+        margin_loss = F.relu(hard_neg_sim - pos_sim + hard_negative_margin).mean()
+        return pull_loss + margin_loss
 
 
 class SymbolicConceptReasoner(nn.Module):

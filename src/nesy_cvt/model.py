@@ -19,6 +19,7 @@ from .layers import (
     DownsampleLayer,
     HybridAttentionBlock,
     OverlappingStem,
+    SaliencyAttentionPool2d,
     SpectralMixer,
 )
 from .symbolic import CosinePrototypeClassifier, SymbolicConceptReasoner
@@ -42,6 +43,7 @@ class NesyCVTOutput:
     loss_components: dict[str, torch.Tensor] | None = None
     reasoning_trace: dict[str, torch.Tensor] | None = None
     feature_maps: list[torch.Tensor] | None = None
+    saliency_map: torch.Tensor | None = None
 
 
 class NesyCVTStage(nn.Module):
@@ -157,6 +159,15 @@ class NesyCVTForImageClassification(nn.Module):
         self.head_dim = (
             config.dims[2] + config.dims[3] if config.use_multiscale_head else config.dims[3]
         )
+        self.fpn_top_proj = (
+            nn.Conv2d(config.dims[3], config.dims[2], kernel_size=1)
+            if config.use_multiscale_head
+            else None
+        )
+        self.pool_s3 = (
+            SaliencyAttentionPool2d(config.dims[2]) if config.use_multiscale_head else None
+        )
+        self.pool_s4 = SaliencyAttentionPool2d(config.dims[3])
         self.feature_norm = nn.LayerNorm(self.head_dim, eps=config.layer_norm_eps)
         self.head_dropout = (
             nn.Dropout(config.dropout) if config.dropout > 0.0 else nn.Identity()
@@ -312,10 +323,9 @@ class NesyCVTForImageClassification(nn.Module):
         model.load_state_dict(state_dict, strict=True)
         return model
 
-    def forward_features(
+    def _extract_backbone(
         self, pixel_values: torch.Tensor
-    ) -> tuple[torch.Tensor, list[torch.Tensor], torch.Tensor]:
-        """Extract pooled features, 4-stage pyramid feature maps, and spectral smoothness."""
+    ) -> tuple[torch.Tensor, list[torch.Tensor], torch.Tensor, torch.Tensor]:
         x = self.stem(pixel_values)
         feature_maps: list[torch.Tensor] = []
         spectral_loss = pixel_values.new_zeros(())
@@ -324,15 +334,25 @@ class NesyCVTForImageClassification(nn.Module):
             feature_maps.append(x)
             spectral_loss = spectral_loss + s_loss
 
-        if self.config.use_multiscale_head:
-            pooled = torch.cat(
-                (feature_maps[2].mean(dim=(-2, -1)), feature_maps[3].mean(dim=(-2, -1))),
-                dim=-1,
-            )
+        p4, sal4 = self.pool_s4(feature_maps[3])
+        if self.config.use_multiscale_head and self.fpn_top_proj is not None and self.pool_s3 is not None:
+            s3 = feature_maps[2]
+            top_down = F.interpolate(self.fpn_top_proj(feature_maps[3]), size=s3.shape[-2:], mode="bilinear", align_corners=False)
+            p3, sal3 = self.pool_s3(s3 + top_down)
+            pooled = torch.cat((p3, p4), dim=-1)
+            saliency_map = sal3
         else:
-            pooled = feature_maps[3].mean(dim=(-2, -1))
+            pooled = p4
+            saliency_map = sal4
 
         features = self.head_dropout(self.feature_norm(pooled))
+        return features, feature_maps, spectral_loss, saliency_map
+
+    def forward_features(
+        self, pixel_values: torch.Tensor
+    ) -> tuple[torch.Tensor, list[torch.Tensor], torch.Tensor]:
+        """Extract pooled features, 4-stage pyramid feature maps, and spectral smoothness."""
+        features, feature_maps, spectral_loss, _ = self._extract_backbone(pixel_values)
         return features, feature_maps, spectral_loss
 
     def forward(
@@ -343,7 +363,7 @@ class NesyCVTForImageClassification(nn.Module):
         *,
         return_feature_maps: bool = False,
     ) -> NesyCVTOutput:
-        features, feature_maps, spectral_loss = self.forward_features(pixel_values)
+        features, feature_maps, spectral_loss, saliency_map = self._extract_backbone(pixel_values)
         neural_logits = self.classifier(features)
         logits, concept_logits, trace = self.reasoner(features, neural_logits)
 
@@ -351,15 +371,31 @@ class NesyCVTForImageClassification(nn.Module):
         components: dict[str, torch.Tensor] = {}
 
         if labels is not None:
-            cls_loss = F.cross_entropy(
-                logits, labels, label_smoothing=self.config.label_smoothing
+            per_sample_ce = F.cross_entropy(
+                logits,
+                labels,
+                label_smoothing=self.config.label_smoothing,
+                reduction="none",
             )
+            if self.config.error_focus_gamma > 0.0:
+                with torch.no_grad():
+                    probs = torch.softmax(logits.float(), dim=-1)
+                    p_true = probs.gather(1, labels.unsqueeze(1)).squeeze(1).clamp(1e-6, 1.0)
+                    error_weights = (1.0 - p_true).pow(self.config.error_focus_gamma)
+                    error_weights = error_weights / error_weights.mean().clamp_min(1e-6)
+                cls_loss = (per_sample_ce * error_weights.to(per_sample_ce.dtype)).mean()
+            else:
+                cls_loss = per_sample_ce.mean()
             components["classification"] = cls_loss
             components["spectral"] = spectral_loss
             loss = cls_loss + self.config.spectral_loss_weight * spectral_loss
 
             if isinstance(self.classifier, CosinePrototypeClassifier):
-                proto_loss = self.classifier.prototype_alignment_loss(features, labels)
+                proto_loss = self.classifier.prototype_alignment_loss(
+                    features,
+                    labels,
+                    hard_negative_margin=self.config.hard_negative_margin,
+                )
                 components["prototype"] = proto_loss
                 loss = loss + self.config.prototype_loss_weight * proto_loss
 
@@ -384,4 +420,5 @@ class NesyCVTForImageClassification(nn.Module):
             loss_components=components if labels is not None else None,
             reasoning_trace=trace,
             feature_maps=feature_maps if return_feature_maps else None,
+            saliency_map=saliency_map,
         )
