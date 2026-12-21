@@ -324,6 +324,8 @@ def load_dataset_spec(
     }
     if num_workers > 0:
         loader_kw["prefetch_factor"] = 2
+        if hasattr(os, "fork"):
+            loader_kw["multiprocessing_context"] = "fork"
 
     if dataset_name == "imagenet100":
         root = imagenet100_dir or (data_dir / "imagenet100")
