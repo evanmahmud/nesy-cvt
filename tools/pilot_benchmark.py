@@ -493,6 +493,7 @@ def run_pilot_pair(
     dataset_name: str,
     model_name: str,
     epochs: int,
+    seed: int,
     data_dir: Path,
     imagenet100_dir: Path | None,
     cub200_dir: Path | None,
@@ -500,6 +501,7 @@ def run_pilot_pair(
     ram_cache: bool,
     device: torch.device,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    set_seed(seed)
     is_low_res = dataset_name == "cifar100"
     profiles = BATCH_PROFILES_32 if is_low_res else BATCH_PROFILES_224
     batch_size, grad_accum = profiles.get(model_name, (64, 1))
@@ -532,7 +534,7 @@ def run_pilot_pair(
         f"\n{'=' * 96}\n"
         f"DATASET: {spec.name.upper()} ({spec.image_size}x{spec.image_size}, "
         f"{spec.num_classes} cls, train={spec.train_samples:,}, val={spec.val_samples:,}) | "
-        f"MODEL: {model_name} ({params_m:.2f}M) | bs={batch_size}x{grad_accum}\n"
+        f"MODEL: {model_name} ({params_m:.2f}M) | bs={batch_size}x{grad_accum} | seed={seed}\n"
         f"{'=' * 96}",
         flush=True,
     )
@@ -632,6 +634,7 @@ def run_pilot_pair(
             {
                 "dataset": dataset_name,
                 "model": model_name,
+                "seed": seed,
                 "epoch": epoch,
                 "train_loss": round(avg_loss, 5),
                 "val_top1_pct": round(val_top1 * 100.0, 3),
@@ -670,6 +673,7 @@ def run_pilot_pair(
     summary_row = {
         "dataset": dataset_name,
         "model": model_name,
+        "seed": seed,
         "params_m": round(params_m, 3),
         "batch_size": batch_size,
         "grad_accum": grad_accum,
@@ -703,9 +707,11 @@ def main() -> None:
     parser.add_argument("--num-workers", type=int, default=min(8, os.cpu_count() or 4))
     parser.add_argument("--ram-cache", action="store_true", help="Cache small datasets in 64 GB RAM")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seeds", type=int, nargs="+", default=None, help="Run multiple seeds and aggregate Mean +/- Std")
     args = parser.parse_args()
 
-    set_seed(args.seed)
+    seeds = args.seeds if args.seeds else [args.seed]
+    set_seed(seeds[0])
     try:
         torch.multiprocessing.set_sharing_strategy("file_system")
     except RuntimeError:
@@ -722,43 +728,50 @@ def main() -> None:
         json.dumps(hw_env, indent=2) + "\n", encoding="utf-8"
     )
     print(
-        f"NeSy-CVT 2-Epoch Pilot Profiler | Device: {hw_env['gpu_name']} ({hw_env['gpu_vram_total_gb']:.1f} GB) | "
+        f"NeSy-CVT Benchmark Profiler | Device: {hw_env['gpu_name']} ({hw_env['gpu_vram_total_gb']:.1f} GB) | "
         f"System RAM: {hw_env['ram_used_at_start_gb']:.1f}/{hw_env['ram_total_gb']:.0f} GB | Workers: {args.num_workers}\n"
-        f"Dataset order: {args.datasets}\nModels: {args.models}",
+        f"Dataset order: {args.datasets}\nModels: {args.models} | Seeds: {seeds}",
         flush=True,
     )
 
     rows: list[dict[str, Any]] = []
     all_history: list[dict[str, Any]] = []
     for ds_name in args.datasets:
+        dataset_missing = False
         for model_name in args.models:
-            try:
-                row, hist = run_pilot_pair(
-                    dataset_name=ds_name,
-                    model_name=model_name,
-                    epochs=args.epochs,
-                    data_dir=args.data_dir,
-                    imagenet100_dir=args.imagenet100_dir,
-                    cub200_dir=args.cub200_dir,
-                    num_workers=args.num_workers,
-                    ram_cache=args.ram_cache,
-                    device=device,
-                )
-                all_history.extend(hist)
-            except FileNotFoundError as exc:
-                print(f"  [SKIP DATASET] {ds_name}: {exc}", flush=True)
-                rows.append({"dataset": ds_name, "model": model_name, "status": f"missing: {exc}"})
+            for seed in seeds:
+                try:
+                    row, hist = run_pilot_pair(
+                        dataset_name=ds_name,
+                        model_name=model_name,
+                        epochs=args.epochs,
+                        seed=seed,
+                        data_dir=args.data_dir,
+                        imagenet100_dir=args.imagenet100_dir,
+                        cub200_dir=args.cub200_dir,
+                        num_workers=args.num_workers,
+                        ram_cache=args.ram_cache,
+                        device=device,
+                    )
+                    all_history.extend(hist)
+                except FileNotFoundError as exc:
+                    print(f"  [SKIP DATASET] {ds_name}: {exc}", flush=True)
+                    rows.append({"dataset": ds_name, "model": model_name, "seed": seed, "status": f"missing: {exc}"})
+                    dataset_missing = True
+                    break
+                except RuntimeError as exc:
+                    print(f"  [SKIP] {ds_name} / {model_name} (seed={seed}): {exc}", flush=True)
+                    row = {
+                        "dataset": ds_name,
+                        "model": model_name,
+                        "seed": seed,
+                        "status": f"error: {exc}",
+                    }
+                    if device.type == "cuda":
+                        torch.cuda.empty_cache()
+                rows.append(row)
+            if dataset_missing:
                 break
-            except RuntimeError as exc:
-                print(f"  [SKIP] {ds_name} / {model_name}: {exc}", flush=True)
-                row = {
-                    "dataset": ds_name,
-                    "model": model_name,
-                    "status": f"error: {exc}",
-                }
-                if device.type == "cuda":
-                    torch.cuda.empty_cache()
-            rows.append(row)
 
     # Save raw JSON and CSV stats (summary + per-epoch history)
     (args.output_dir / "pilot_summary.json").write_text(
@@ -779,6 +792,47 @@ def main() -> None:
             writer = csv.DictWriter(f, fieldnames=list(ok_rows[0].keys()))
             writer.writeheader()
             writer.writerows(ok_rows)
+
+        if len(seeds) > 1:
+            import statistics
+
+            grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+            for r in ok_rows:
+                grouped.setdefault((r["dataset"], r["model"]), []).append(r)
+            agg_rows: list[dict[str, Any]] = []
+            print(f"\n{'=' * 96}\nMULTI-SEED LEADERBOARD ({len(seeds)} seeds: {seeds})\n{'=' * 96}", flush=True)
+            for (ds, mdl), grp in sorted(grouped.items(), key=lambda kv: (kv[0][0], -statistics.mean(x["val_top1_pct"] for x in kv[1]))):
+                t1 = [x["val_top1_pct"] for x in grp]
+                f1 = [x["val_macro_f1_pct"] for x in grp]
+                ep_s = [x["avg_epoch_s"] for x in grp]
+                vram = [x["peak_vram_gb"] for x in grp]
+                agg = {
+                    "dataset": ds,
+                    "model": mdl,
+                    "n_seeds": len(grp),
+                    "params_m": grp[0]["params_m"],
+                    "val_top1_mean": round(statistics.mean(t1), 2),
+                    "val_top1_std": round(statistics.stdev(t1), 2) if len(t1) > 1 else 0.0,
+                    "val_mF1_mean": round(statistics.mean(f1), 2),
+                    "val_mF1_std": round(statistics.stdev(f1), 2) if len(f1) > 1 else 0.0,
+                    "avg_epoch_s": round(statistics.mean(ep_s), 2),
+                    "peak_vram_gb": round(max(vram), 3),
+                }
+                agg_rows.append(agg)
+                print(
+                    f"  {ds:14s} | {mdl:16s} ({agg['params_m']:5.2f}M) | "
+                    f"Top-1: {agg['val_top1_mean']:5.2f}% ± {agg['val_top1_std']:4.2f}% | "
+                    f"mF1: {agg['val_mF1_mean']:5.2f}% ± {agg['val_mF1_std']:4.2f}% | "
+                    f"{agg['avg_epoch_s']:5.1f}s/ep | VRAM={agg['peak_vram_gb']:4.2f}G",
+                    flush=True,
+                )
+            (args.output_dir / "multi_seed_summary.json").write_text(
+                json.dumps(agg_rows, indent=2) + "\n", encoding="utf-8"
+            )
+            with (args.output_dir / "multi_seed_summary.csv").open("w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=list(agg_rows[0].keys()))
+                writer.writeheader()
+                writer.writerows(agg_rows)
 
         # Export Q1 publication figures (300 DPI PNG + vector PDF) and LaTeX/Markdown tables
         tools_dir = str(Path(__file__).resolve().parent)
