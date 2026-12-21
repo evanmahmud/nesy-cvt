@@ -320,30 +320,18 @@ def load_dataset_spec(
         "batch_size": batch_size,
         "num_workers": num_workers,
         "pin_memory": torch.cuda.is_available(),
-        "persistent_workers": num_workers > 0,
+        "persistent_workers": False,
     }
     if num_workers > 0:
-        loader_kw["prefetch_factor"] = 4
+        loader_kw["prefetch_factor"] = 2
 
     if dataset_name == "imagenet100":
         root = imagenet100_dir or (data_dir / "imagenet100")
         if not (root / "train").exists():
-            # Optional auto-download via kagglehub if installed
-            try:
-                import kagglehub
-
-                downloaded = Path(kagglehub.dataset_download("ambityga/imagenet100"))
-                if (downloaded / "train.X1").exists():
-                    raise FileNotFoundError(
-                        f"Downloaded {downloaded} uses sharded train.X1..X4 folders. "
-                        "Merge into train/ and val/ ImageFolders and pass --imagenet100-dir."
-                    )
-                root = downloaded
-            except Exception as exc:
-                raise FileNotFoundError(
-                    f"ImageNet-100 not found at {root}/train. "
-                    "Place ImageNet-100 as ImageFolder (train/ & val/) and pass --imagenet100-dir."
-                ) from exc
+            raise FileNotFoundError(
+                f"ImageNet-100 not found at {root}/train. "
+                "Place ImageNet-100 as ImageFolder (train/ & val/) and pass --imagenet100-dir."
+            )
         train_tf, val_tf = build_transforms(224)
         val_folder = root / "val" if (root / "val").exists() else root / "val.X"
         tr_ds = datasets.ImageFolder(root / "train", transform=train_tf)
@@ -714,6 +702,10 @@ def main() -> None:
     args = parser.parse_args()
 
     set_seed(args.seed)
+    try:
+        torch.multiprocessing.set_sharing_strategy("file_system")
+    except RuntimeError:
+        pass
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
     torch.backends.cudnn.benchmark = True

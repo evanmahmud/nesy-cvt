@@ -86,17 +86,19 @@ class SpectralMixer(nn.Module):
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         _, _, height, width = x.shape
-        x_fp32 = x.float()
-        spectrum = torch.fft.rfft2(x_fp32, norm="ortho")  # (N, C, H, W_r)
-        basis = self._radial_basis(height, width, x.device)  # (H, W_r, B)
+        orig_dtype = x.dtype
+        with torch.amp.autocast(device_type=x.device.type, enabled=False):
+            x_fp32 = x.float()
+            spectrum = torch.fft.rfft2(x_fp32, norm="ortho")  # (N, C, H, W_r)
+            basis = self._radial_basis(height, width, x.device)  # (H, W_r, B)
 
-        real_gain = torch.einsum("cb,hwb->chw", torch.tanh(self.real_bands.float()), basis)
-        imag_gain = torch.einsum("cb,hwb->chw", torch.tanh(self.imag_bands.float()), basis)
-        gate = torch.complex(real_gain, imag_gain).unsqueeze(0)  # (1, C, H, W_r)
+            real_gain = torch.einsum("cb,hwb->chw", torch.tanh(self.real_bands.float()), basis)
+            imag_gain = torch.einsum("cb,hwb->chw", torch.tanh(self.imag_bands.float()), basis)
+            gate = torch.complex(real_gain, imag_gain).unsqueeze(0)  # (1, C, H, W_r)
 
-        mixed = spectrum * (1.0 + gate)
-        restored = torch.fft.irfft2(mixed, s=(height, width), norm="ortho").to(dtype=x.dtype)
-        smoothness = (mixed.abs().mean() - spectrum.abs().mean()).abs()
+            mixed = spectrum * (1.0 + gate)
+            restored = torch.fft.irfft2(mixed, s=(height, width), norm="ortho").to(dtype=orig_dtype)
+            smoothness = (mixed.abs().mean() - spectrum.abs().mean()).abs()
         return restored, smoothness
 
 
