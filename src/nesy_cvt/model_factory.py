@@ -11,6 +11,7 @@ MODEL_SIZE_PRESETS: dict[str, dict[str, Any]] = {
         "depths": (2, 2, 4, 2),
         "num_heads": (0, 0, 6, 12),
         "drop_path_rate": 0.05,
+        "layer_scale_init": 0.5,
         "concept_dim": 24,
     },
     "tiny": {
@@ -18,6 +19,7 @@ MODEL_SIZE_PRESETS: dict[str, dict[str, Any]] = {
         "depths": (2, 2, 6, 2),
         "num_heads": (0, 0, 8, 16),
         "drop_path_rate": 0.10,
+        "layer_scale_init": 0.5,
         "concept_dim": 32,
     },
     "small": {
@@ -25,6 +27,7 @@ MODEL_SIZE_PRESETS: dict[str, dict[str, Any]] = {
         "depths": (2, 2, 8, 2),
         "num_heads": (0, 0, 10, 20),
         "drop_path_rate": 0.15,
+        "layer_scale_init": 0.5,
         "concept_dim": 48,
     },
     "base": {
@@ -32,6 +35,7 @@ MODEL_SIZE_PRESETS: dict[str, dict[str, Any]] = {
         "depths": (3, 3, 9, 3),
         "num_heads": (0, 0, 12, 24),
         "drop_path_rate": 0.20,
+        "layer_scale_init": 0.1,
         "concept_dim": 64,
     },
     "large": {
@@ -39,6 +43,7 @@ MODEL_SIZE_PRESETS: dict[str, dict[str, Any]] = {
         "depths": (3, 3, 12, 3),
         "num_heads": (0, 0, 16, 32),
         "drop_path_rate": 0.30,
+        "layer_scale_init": 0.05,
         "concept_dim": 64,
     },
     "xl": {
@@ -46,6 +51,7 @@ MODEL_SIZE_PRESETS: dict[str, dict[str, Any]] = {
         "depths": (3, 3, 15, 3),
         "num_heads": (0, 0, 20, 40),
         "drop_path_rate": 0.35,
+        "layer_scale_init": 0.02,
         "concept_dim": 64,
     },
 }

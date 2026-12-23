@@ -53,10 +53,15 @@ def _model_color(model_name: str) -> str:
 def _short_model(name: str) -> str:
     return (
         name.replace("nesy_cvt_", "NeSy-")
+        .replace("resnet101", "ResNet-101")
         .replace("resnet50", "ResNet-50")
         .replace("densenet121", "DenseNet-121")
         .replace("convnext_tiny", "ConvNeXt-T")
+        .replace("convnext_small", "ConvNeXt-S")
+        .replace("convnext_base", "ConvNeXt-B")
         .replace("swin_t", "Swin-T")
+        .replace("swin_s", "Swin-S")
+        .replace("swin_b", "Swin-B")
     )
 
 
