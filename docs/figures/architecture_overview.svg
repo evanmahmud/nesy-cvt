@@ -1,126 +1,303 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1110" viewBox="0 0 1600 1110" role="img" aria-labelledby="title desc">
-  <title id="title">NeSy-CVT CIFAR-100 taxonomy architecture</title>
-  <desc id="desc">A convolutional and spectral feature extractor feeds Transformer blocks. Neural fine-class and supervised coarse-concept heads are fused by an explicit CIFAR-100 fine-to-coarse taxonomy. Dashed arrows indicate training supervision.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1020" width="1600" height="1020">
   <defs>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#52657a"/></marker>
-    <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#1769aa"/></marker>
-    <marker id="arrowTeal" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#087f8c"/></marker>
     <style>
-      text { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #172b4d; }
-      .title { font-size: 34px; font-weight: 700; letter-spacing: -0.5px; }
-      .subtitle { font-size: 17px; fill: #52657a; }
-      .section { font-size: 14px; font-weight: 700; letter-spacing: 1.3px; fill: #52657a; }
-      .number { font-size: 13px; font-weight: 700; fill: #fff; }
-      .head { font-size: 18px; font-weight: 700; }
-      .body { font-size: 14px; fill: #34465c; }
-      .small { font-size: 12px; fill: #52657a; }
-      .math { font-size: 17px; font-weight: 600; fill: #172b4d; }
-      .card { stroke: #d6e0ea; stroke-width: 1.5; rx: 14; }
-      .edge { fill: none; stroke: #52657a; stroke-width: 2.4; marker-end: url(#arrow); }
-      .blue-edge { fill: none; stroke: #1769aa; stroke-width: 2.5; marker-end: url(#arrowBlue); }
-      .teal-edge { fill: none; stroke: #087f8c; stroke-width: 2.5; marker-end: url(#arrowTeal); }
-      .supervision { fill: none; stroke: #7c5bb8; stroke-width: 2; stroke-dasharray: 8 7; marker-end: url(#arrow); }
+      .bg { fill: #F8FAFC; }
+      .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 28px; font-weight: 800; fill: #0F172A; letter-spacing: -0.4px; }
+      .subtitle { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13.5px; font-weight: 500; fill: #475569; }
+      .sec-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11.5px; font-weight: 800; fill: #334155; letter-spacing: 1.1px; text-transform: uppercase; }
+      .card-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 14.5px; font-weight: 700; fill: #0F172A; }
+      .body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11.5px; font-weight: 450; fill: #334155; }
+      .body-b { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11.5px; font-weight: 700; fill: #0F172A; }
+      .mono { font-family: "SFMono-Regular", Menlo, Monaco, Consolas, monospace; font-size: 11px; font-weight: 600; fill: #1E293B; }
+      .eq { font-family: "SFMono-Regular", Menlo, Monaco, Consolas, monospace; font-size: 11.8px; font-weight: 700; fill: #0F172A; }
+      .badge-txt { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 10.5px; font-weight: 700; fill: #FFFFFF; }
+      .pill-txt { font-family: "SFMono-Regular", Menlo, Monaco, Consolas, monospace; font-size: 10px; font-weight: 700; }
+      .footer-txt { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11.5px; font-weight: 500; fill: #475569; }
+      .footer-b { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11.5px; font-weight: 700; fill: #0F172A; }
     </style>
+
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+
+    <linearGradient id="grad-stem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+    <linearGradient id="grad-conv" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EFF6FF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <linearGradient id="grad-attn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F5F3FF"/>
+      <stop offset="100%" stop-color="#EDE9FE"/>
+    </linearGradient>
+    <linearGradient id="grad-fpn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F0FDFA"/>
+      <stop offset="100%" stop-color="#CCFBF1"/>
+    </linearGradient>
+    <linearGradient id="grad-aux" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF1F2"/>
+      <stop offset="100%" stop-color="#FFE4E6"/>
+    </linearGradient>
+    <linearGradient id="grad-cls" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EFF6FF"/>
+      <stop offset="100%" stop-color="#E0E7FF"/>
+    </linearGradient>
+    <linearGradient id="grad-sym" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="100%" stop-color="#FEF3C7"/>
+    </linearGradient>
+    <linearGradient id="grad-out" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+
+    <marker id="arrow-navy" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#BE123C"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#B45309"/>
+    </marker>
   </defs>
-  <rect width="1600" height="1110" fill="#f7f9fc"/>
-  <text x="64" y="62" class="title">NeSy-CVT: a taxonomy-grounded neuro-symbolic image classifier</text>
-  <text x="64" y="94" class="subtitle">CIFAR-100 fine classes are predicted from visual evidence and supervised superclass concepts, joined by explicit dataset rules.</text>
 
-  <text x="64" y="146" class="section">1 · VISUAL FEATURE EXTRACTION</text>
-  <rect x="64" y="166" width="1472" height="240" rx="20" fill="#ffffff" stroke="#d6e0ea" stroke-width="1.5"/>
-  <g>
-    <rect x="82" y="218" width="172" height="130" class="card" fill="#f1f5f9"/>
-    <circle cx="106" cy="242" r="14" fill="#64748b"/><text x="106" y="247" text-anchor="middle" class="number">1</text>
-    <text x="168" y="258" text-anchor="middle" class="head">Input</text>
-    <text x="168" y="290" text-anchor="middle" class="body">RGB · 32 × 32</text>
-    <text x="168" y="316" text-anchor="middle" class="small">tensor values in [0, 1]</text>
+  <!-- Background -->
+  <rect class="bg" x="0" y="0" width="1600" height="1020" rx="0"/>
 
-    <path d="M254 283 H282" class="edge"/>
-    <rect x="292" y="218" width="210" height="130" class="card" fill="#eaf2ff"/>
-    <circle cx="316" cy="242" r="14" fill="#1769aa"/><text x="316" y="247" text-anchor="middle" class="number">2</text>
-    <text x="397" y="258" text-anchor="middle" class="head">CNN stem</text>
-    <text x="397" y="290" text-anchor="middle" class="body">3 × 3 convolution</text>
-    <text x="397" y="316" text-anchor="middle" class="small">depthwise residual blocks</text>
-    <text x="397" y="336" text-anchor="middle" class="small">local visual features</text>
+  <!-- Header -->
+  <text x="48" y="54" class="title">NeSy-CVT: Neuro-Symbolic Convolutional Vision Transformer</text>
+  <text x="48" y="79" class="subtitle">4-Stage Hierarchical Backbone · Radial 2D-FFT Spectral Mixing · 2D-RoPE QK-Norm Attention · Bi-Directional FPN · Dataset-Agnostic Symbolic Reasoner</text>
 
-    <path d="M502 283 H530" class="edge"/>
-    <rect x="540" y="218" width="210" height="130" class="card" fill="#f1edff"/>
-    <circle cx="564" cy="242" r="14" fill="#7052a3"/><text x="564" y="247" text-anchor="middle" class="number">3</text>
-    <text x="645" y="258" text-anchor="middle" class="head">Spectral mixer</text>
-    <text x="645" y="290" text-anchor="middle" class="body">rFFT → gated spectrum</text>
-    <text x="645" y="316" text-anchor="middle" class="small">inverse rFFT; real / imaginary</text>
-    <text x="645" y="336" text-anchor="middle" class="small">gates start at zero (identity)</text>
+  <!-- ==================== SECTION 1: BACKBONE ==================== -->
+  <text x="48" y="118" class="sec-label">1 · 4-Stage Hierarchical Visual Backbone</text>
+  <rect x="40" y="128" width="1520" height="270" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)"/>
 
-    <path d="M750 283 H778" class="edge"/>
-    <rect x="788" y="218" width="190" height="130" class="card" fill="#ecf6f4"/>
-    <circle cx="812" cy="242" r="14" fill="#087f8c"/><text x="812" y="247" text-anchor="middle" class="number">4</text>
-    <text x="883" y="258" text-anchor="middle" class="head">Tokenize</text>
-    <text x="883" y="290" text-anchor="middle" class="body">spatial map → tokens</text>
-    <text x="883" y="316" text-anchor="middle" class="small">one token per spatial cell</text>
-    <text x="883" y="336" text-anchor="middle" class="small">Tiny: 1,024 × 96</text>
+  <!-- Card 0: Input & Stem -->
+  <rect x="64" y="150" width="248" height="226" rx="12" fill="url(#grad-stem)" stroke="#94A3B8" stroke-width="1.5"/>
+  <rect x="78" y="164" width="24" height="24" rx="12" fill="#334155"/>
+  <text x="90" y="180" text-anchor="middle" class="badge-txt">0</text>
+  <text x="112" y="181" class="card-title">Input &amp; Adaptive Stem</text>
+  <text x="78" y="206" class="mono">RGB Image: 3 × H × W</text>
+  <line x1="78" y1="217" x2="298" y2="217" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="78" y="237" class="body-b">OverlappingStem</text>
+  <text x="78" y="256" class="body">• Standard (&gt;64px): 2× 3×3 s2 Conv</text>
+  <text x="88" y="273" class="body">+ BatchNorm2d + GELU (H/4)</text>
+  <text x="78" y="294" class="body">• CIFAR (≤64px): 2× 3×3 s1 Conv</text>
+  <text x="88" y="311" class="body">+ BatchNorm2d + GELU (H×W)</text>
+  <rect x="78" y="330" width="220" height="30" rx="6" fill="#E2E8F0"/>
+  <text x="188" y="349" text-anchor="middle" class="mono">Output: C1 × H/4 × W/4</text>
 
-    <path d="M978 283 H1006" class="edge"/>
-    <rect x="1016" y="218" width="245" height="130" class="card" fill="#e8f5ee"/>
-    <circle cx="1040" cy="242" r="14" fill="#28845d"/><text x="1040" y="247" text-anchor="middle" class="number">5</text>
-    <text x="1138" y="258" text-anchor="middle" class="head">Transformer encoder</text>
-    <text x="1138" y="290" text-anchor="middle" class="body">pre-norm self-attention + MLP</text>
-    <text x="1138" y="316" text-anchor="middle" class="small">Tiny: 4 blocks · 4 heads</text>
-    <text x="1138" y="336" text-anchor="middle" class="small">depth / width depend on preset</text>
+  <!-- Arrow 0->1 -->
+  <line x1="312" y1="263" x2="346" y2="263" stroke="#334155" stroke-width="2.2" marker-end="url(#arrow-navy)"/>
 
-    <path d="M1261 283 H1289" class="edge"/>
-    <rect x="1299" y="218" width="215" height="130" class="card" fill="#e7f4fb"/>
-    <circle cx="1323" cy="242" r="14" fill="#1680a5"/><text x="1323" y="247" text-anchor="middle" class="number">6</text>
-    <text x="1406" y="258" text-anchor="middle" class="head">Image feature</text>
-    <text x="1406" y="290" text-anchor="middle" class="body">mean token pooling</text>
-    <text x="1406" y="316" text-anchor="middle" class="small">LayerNorm → feature vector</text>
-    <text x="1406" y="336" text-anchor="middle" class="small">Tiny: 96 dimensions</text>
-  </g>
+  <!-- Card 1: Stage 1 -->
+  <rect x="352" y="150" width="270" height="226" rx="12" fill="url(#grad-conv)" stroke="#3B82F6" stroke-width="1.5"/>
+  <rect x="366" y="164" width="24" height="24" rx="12" fill="#1D4ED8"/>
+  <text x="378" y="180" text-anchor="middle" class="badge-txt">1</text>
+  <text x="400" y="181" class="card-title">Stage 1 · Local + Spectral</text>
+  <rect x="366" y="196" width="242" height="24" rx="5" fill="#DBEAFE" stroke="#93C5FD" stroke-width="1"/>
+  <text x="487" y="212" text-anchor="middle" class="pill-txt" fill="#1E40AF">Radial 8-Band 2D rFFT Mixer (0-init)</text>
+  <text x="366" y="241" class="body-b">ConvNeXtBlock × D1</text>
+  <text x="366" y="260" class="body">• Dual DWConv: parallel 3×3 + 7×7</text>
+  <text x="366" y="278" class="body">• BatchNorm2d → 1×1 MLP (4×) + GELU</text>
+  <text x="366" y="296" class="body">• Centered Dual SE (Ch + Spatial 7×7)</text>
+  <text x="366" y="314" class="body">• LayerScale + Stochastic DropPath</text>
+  <rect x="366" y="330" width="242" height="30" rx="6" fill="#BFDBFE"/>
+  <text x="487" y="349" text-anchor="middle" class="mono">C1 (56×56 @ 224) → Pyramid C1</text>
 
-  <path d="M1406 348 V440 H430 V484" class="blue-edge"/>
-  <path d="M1406 440 H1170 V484" class="teal-edge"/>
+  <!-- Arrow 1->2 -->
+  <line x1="622" y1="263" x2="656" y2="263" stroke="#334155" stroke-width="2.2" marker-end="url(#arrow-navy)"/>
 
-  <text x="64" y="462" class="section">2 · NEURAL PREDICTION HEADS</text>
-  <rect x="90" y="484" width="680" height="168" class="card" fill="#eaf2ff"/>
-  <text x="122" y="520" class="head">A · Fine-class neural evidence</text>
-  <text x="122" y="553" class="body">Cosine-prototype classifier: normalized features × normalized class prototypes.</text>
-  <text x="122" y="581" class="body">Learned, clamped scale produces 100 neural logits, one for each fine class.</text>
-  <text x="122" y="619" class="small">Output: z<tspan baseline-shift="sub">neural</tspan> ∈ ℝ<tspan baseline-shift="super">100</tspan> · trained with fine-label cross-entropy</text>
+  <!-- Card 2: Stage 2 -->
+  <rect x="662" y="150" width="270" height="226" rx="12" fill="url(#grad-conv)" stroke="#3B82F6" stroke-width="1.5"/>
+  <rect x="676" y="164" width="24" height="24" rx="12" fill="#1D4ED8"/>
+  <text x="688" y="180" text-anchor="middle" class="badge-txt">2</text>
+  <text x="710" y="181" class="card-title">Stage 2 · Mid + Spectral</text>
+  <rect x="676" y="196" width="242" height="24" rx="5" fill="#E0F2FE" stroke="#7DD3FC" stroke-width="1"/>
+  <text x="797" y="212" text-anchor="middle" class="pill-txt" fill="#0369A1">Anti-Aliased Downsample (s2 + AvgPool)</text>
+  <text x="676" y="241" class="body-b">Radial 8-Band 2D rFFT + ConvNeXt × D2</text>
+  <text x="676" y="260" class="body">• Resolution-agnostic freq-band gates</text>
+  <text x="676" y="278" class="body">• Dual 3×3 + 7×7 DWConv + BatchNorm2d</text>
+  <text x="676" y="296" class="body">• Centered Dual SE: 1 + 0.5·tanh(·)</text>
+  <text x="676" y="314" class="body">• Exact 1.0× init (zero startup decay)</text>
+  <rect x="676" y="330" width="242" height="30" rx="6" fill="#BFDBFE"/>
+  <text x="797" y="349" text-anchor="middle" class="mono">C2 (28×28 @ 224) → Bottom-Up FPN</text>
 
-  <rect x="830" y="484" width="680" height="168" class="card" fill="#e7f5f3"/>
-  <text x="862" y="520" class="head">B · Supervised semantic concepts</text>
-  <text x="862" y="553" class="body">Linear concept head maps the pooled feature to 20 CIFAR-100 superclass logits.</text>
-  <text x="862" y="581" class="body">Softmax gives the probability of each coarse concept for this image.</text>
-  <text x="862" y="619" class="small">Output: p<tspan baseline-shift="sub">concept</tspan> ∈ ℝ<tspan baseline-shift="super">20</tspan> · trained with coarse-label supervision</text>
+  <!-- Arrow 2->3 -->
+  <line x1="932" y1="263" x2="966" y2="263" stroke="#334155" stroke-width="2.2" marker-end="url(#arrow-navy)"/>
 
-  <path d="M430 652 V680 H550 V770 H570" class="blue-edge"/>
-  <path d="M1170 652 V680 H1552 V770 H1536" class="teal-edge"/>
+  <!-- Card 3: Stage 3 -->
+  <rect x="972" y="150" width="270" height="226" rx="12" fill="url(#grad-attn)" stroke="#7C3AED" stroke-width="1.5"/>
+  <rect x="986" y="164" width="24" height="24" rx="12" fill="#6D28D9"/>
+  <text x="998" y="180" text-anchor="middle" class="badge-txt">3</text>
+  <text x="1020" y="181" class="card-title">Stage 3 · Global Semantic</text>
+  <rect x="986" y="196" width="242" height="24" rx="5" fill="#EDE9FE" stroke="#C4B5FD" stroke-width="1"/>
+  <text x="1107" y="212" text-anchor="middle" class="pill-txt" fill="#5B21B6">Anti-Aliased Downsample (196 tokens)</text>
+  <text x="986" y="241" class="body-b">HybridAttentionBlock × D3</text>
+  <text x="986" y="260" class="body">• 3×3 Depthwise CPE + Pre-LayerNorm</text>
+  <text x="986" y="278" class="body">• QK-Norm + 2D-RoPE Flash / SDPA</text>
+  <text x="986" y="296" class="body">• SwiGLU FFN + LayerScale + DropPath</text>
+  <text x="986" y="314" class="body">• Feeds Bi-FPN Neck &amp; Aux Deep Sup.</text>
+  <rect x="986" y="330" width="242" height="30" rx="6" fill="#DDD6FE"/>
+  <text x="1107" y="349" text-anchor="middle" class="mono">C3 (14×14 @ 224) → Bi-FPN &amp; Aux</text>
 
-  <rect x="64" y="700" width="450" height="176" rx="16" fill="#fff7e8" stroke="#e7c987" stroke-width="1.5"/>
-  <text x="90" y="735" class="head">Fixed CIFAR-100 knowledge</text>
-  <text x="90" y="768" class="body">Official fine → coarse label mapping</text>
-  <text x="90" y="796" class="body">100 fine classes · 20 superclasses</text>
-  <text x="90" y="833" class="small">One explicit superclass rule for each fine class</text>
+  <!-- Arrow 3->4 -->
+  <line x1="1242" y1="263" x2="1276" y2="263" stroke="#334155" stroke-width="2.2" marker-end="url(#arrow-navy)"/>
 
-  <path d="M514 790 H570" class="edge"/>
-  <rect x="570" y="714" width="966" height="190" rx="18" fill="#fff0dc" stroke="#e4b76d" stroke-width="2"/>
-  <circle cx="605" cy="750" r="16" fill="#bd6c12"/><text x="605" y="755" text-anchor="middle" class="number">7</text>
-  <text x="637" y="756" class="head">Neuro-symbolic fusion · explicit, differentiable taxonomy rules</text>
-  <text x="610" y="797" class="math">z<tspan baseline-shift="sub">final, c</tspan> = z<tspan baseline-shift="sub">neural, c</tspan> + λ log p<tspan baseline-shift="sub">concept, superclass(c)</tspan></text>
-  <text x="610" y="831" class="body">The known hierarchy links each fine-class score to its mapped superclass probability.</text>
-  <text x="610" y="866" class="small">λ = 0.5 in the released configs · fixed CIFAR-100 taxonomy only; not a general-purpose rule engine</text>
+  <!-- Card 4: Stage 4 -->
+  <rect x="1282" y="150" width="256" height="226" rx="12" fill="url(#grad-attn)" stroke="#7C3AED" stroke-width="1.5"/>
+  <rect x="1296" y="164" width="24" height="24" rx="12" fill="#6D28D9"/>
+  <text x="1308" y="180" text-anchor="middle" class="badge-txt">4</text>
+  <text x="1330" y="181" class="card-title">Stage 4 · High-Level</text>
+  <rect x="1296" y="196" width="228" height="24" rx="5" fill="#EDE9FE" stroke="#C4B5FD" stroke-width="1"/>
+  <text x="1410" y="212" text-anchor="middle" class="pill-txt" fill="#5B21B6">Anti-Aliased Downsample (49 tokens)</text>
+  <text x="1296" y="241" class="body-b">HybridAttentionBlock × D4</text>
+  <text x="1296" y="260" class="body">• 3×3 Depthwise CPE + Pre-LayerNorm</text>
+  <text x="1296" y="278" class="body">• QK-Norm + 2D-RoPE Flash / SDPA</text>
+  <text x="1296" y="296" class="body">• SwiGLU FFN + LayerScale + DropPath</text>
+  <text x="1296" y="314" class="body">• Global semantic summary map</text>
+  <rect x="1296" y="330" width="228" height="30" rx="6" fill="#DDD6FE"/>
+  <text x="1410" y="349" text-anchor="middle" class="mono">C4 (7×7 @ 224) → Top-Down FPN</text>
 
-  <path d="M1040 904 V936" class="edge"/>
-  <rect x="570" y="944" width="966" height="104" rx="16" fill="#edf4fb" stroke="#c6d5e3" stroke-width="1.5"/>
-  <text x="602" y="978" class="head">Inference outputs</text>
-  <text x="602" y="1012" class="body">100 fine-class logits / predicted label · optional trace: neural logits, concept probabilities, rule scores, mapping</text>
+  <!-- ==================== ROUTING ARROWS: BACKBONE -> NECK (CLEAR OF LABELS) ==================== -->
+  <!-- C2 down to Bi-FPN (drops at x=540, well right of Section 2 label) -->
+  <path d="M 797 376 L 797 415 L 540 415 L 540 462" fill="none" stroke="#0F766E" stroke-width="2.2" marker-end="url(#arrow-teal)"/>
+  <rect x="605" y="404" width="144" height="20" rx="4" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="677" y="418" text-anchor="middle" class="pill-txt" fill="#0F766E">C2 (Bottom-Up 3×3 s2)</text>
 
-  <path d="M230 652 V684 H42 V988 H64" class="supervision"/>
-  <rect x="64" y="928" width="450" height="120" rx="16" fill="#f1edfa" stroke="#d8cdec" stroke-width="1.5"/>
-  <text x="90" y="965" class="head">Training objective</text>
-  <text x="90" y="995" class="body">Fine CE + 0.1 coarse CE</text>
-  <text x="90" y="1021" class="small">+ 0.1 hierarchy MSE + prototype / spectral terms</text>
+  <!-- C3 down to Bi-FPN (drops at x=730) -->
+  <path d="M 1065 376 L 1065 430 L 730 430 L 730 462" fill="none" stroke="#0F766E" stroke-width="2.2" marker-end="url(#arrow-teal)"/>
+  <rect x="838" y="419" width="102" height="20" rx="4" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="889" y="433" text-anchor="middle" class="pill-txt" fill="#0F766E">C3 (Lateral)</text>
 
-  <line x1="64" y1="1074" x2="118" y2="1074" class="supervision"/>
-  <text x="132" y="1079" class="small">Dashed path: label supervision and training losses</text>
-  <text x="620" y="1079" class="small">Legacy learned-projection checkpoints have a different reasoning mode; check config.json.</text>
+  <!-- C4 down to Bi-FPN (drops at x=920) -->
+  <path d="M 1410 376 L 1410 444 L 920 444 L 920 462" fill="none" stroke="#0F766E" stroke-width="2.2" marker-end="url(#arrow-teal)"/>
+  <rect x="1032" y="433" width="152" height="20" rx="4" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="1108" y="447" text-anchor="middle" class="pill-txt" fill="#0F766E">C4 (Top-Down 1×1 + ↑)</text>
+
+  <!-- C3 dashed down to Aux Deep Supervision (drops at x=1350) -->
+  <path d="M 1145 376 L 1145 415 L 1350 415 L 1350 462" fill="none" stroke="#BE123C" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow-rose)"/>
+  <rect x="1205" y="404" width="110" height="20" rx="4" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1"/>
+  <text x="1260" y="418" text-anchor="middle" class="pill-txt" fill="#BE123C">C3 (Train Only)</text>
+
+  <!-- ==================== SECTION 2: NECK & DEEP SUPERVISION ==================== -->
+  <text x="48" y="456" class="sec-label">2 · Multi-Scale Bi-Directional FPN Neck &amp; Saliency Pooling</text>
+
+  <!-- Bi-FPN + Saliency Pool Card -->
+  <rect x="40" y="468" width="1050" height="148" rx="14" fill="url(#grad-fpn)" stroke="#0D9488" stroke-width="1.6" filter="url(#shadow)"/>
+  <rect x="60" y="484" width="24" height="24" rx="12" fill="#0F766E"/>
+  <text x="72" y="500" text-anchor="middle" class="badge-txt">5</text>
+  <text x="94" y="501" class="card-title">3-Scale Bi-Directional FPN Fusion + Saliency Attention Pooling</text>
+
+  <!-- Sub-box 1: FPN Fusion -->
+  <rect x="60" y="520" width="330" height="78" rx="9" fill="#FFFFFF" stroke="#5EEAD4" stroke-width="1.2"/>
+  <text x="74" y="540" class="body-b">Bi-Directional Stage-3 Fusion</text>
+  <text x="74" y="560" class="mono">Fused_S3 = C3 + Up(1×1(C4))</text>
+  <text x="148" y="578" class="mono">+ Conv3×3_s2(C2)</text>
+
+  <line x1="390" y1="559" x2="416" y2="559" stroke="#0F766E" stroke-width="2" marker-end="url(#arrow-teal)"/>
+
+  <!-- Sub-box 2: Saliency Attention Pool -->
+  <rect x="422" y="520" width="350" height="78" rx="9" fill="#FFFFFF" stroke="#5EEAD4" stroke-width="1.2"/>
+  <text x="436" y="540" class="body-b">SaliencyAttentionPool2d (S3 &amp; S4)</text>
+  <text x="436" y="560" class="body">0.5·AttnPool + 0.25·AvgPool + 0.25·MaxPool</text>
+  <text x="436" y="580" class="mono">Exports spatial saliency_map (1×H3×W3)</text>
+
+  <line x1="772" y1="559" x2="798" y2="559" stroke="#0F766E" stroke-width="2" marker-end="url(#arrow-teal)"/>
+
+  <!-- Sub-box 3: Pooled Feature -->
+  <rect x="804" y="520" width="266" height="78" rx="9" fill="#FFFFFF" stroke="#5EEAD4" stroke-width="1.2"/>
+  <text x="818" y="540" class="body-b">Multi-Scale Representation</text>
+  <text x="818" y="560" class="mono">f = LayerNorm([p3 ‖ p4])</text>
+  <text x="818" y="580" class="body">Dim: C3 + C4 · + Pyramid [C1..C4]</text>
+
+  <!-- Aux Deep Supervision Card (Train Only) -->
+  <rect x="1116" y="468" width="444" height="148" rx="14" fill="url(#grad-aux)" stroke="#E11D48" stroke-width="1.6" stroke-dasharray="7,4" filter="url(#shadow)"/>
+  <rect x="1136" y="484" width="96" height="22" rx="11" fill="#BE123C"/>
+  <text x="1184" y="499" text-anchor="middle" class="badge-txt">TRAIN ONLY</text>
+  <text x="1244" y="501" class="card-title">Stage-3 Deep Supervision</text>
+  <text x="1136" y="532" class="body">Direct gradient highway into early Stages 1–3:</text>
+  <rect x="1136" y="544" width="404" height="30" rx="6" fill="#FFFFFF" stroke="#FDA4AF" stroke-width="1"/>
+  <text x="1338" y="563" text-anchor="middle" class="mono">aux_logits = Linear(GAP(C3))  →  + 0.25 · CE_aux</text>
+  <text x="1136" y="598" class="body-b" fill="#9F1239">Bypassed at inference · Zero test-time FLOPs or latency</text>
+
+  <!-- ==================== SECTION 3 LABEL (ABOVE BUS, ZERO CROSSING) ==================== -->
+  <text x="48" y="646" class="sec-label">3 · Hybrid Neural Classifier, Dataset-Agnostic Symbolic Reasoner &amp; Decision Fusion</text>
+
+  <!-- ==================== ROUTING ARROWS: NECK -> HEADS (BELOW SECTION 3 LABEL) ==================== -->
+  <path d="M 937 616 L 937 662 L 270 662 L 270 682" fill="none" stroke="#334155" stroke-width="2.2" marker-end="url(#arrow-navy)"/>
+  <path d="M 937 662 L 785 662 L 785 682" fill="none" stroke="#B45309" stroke-width="2.2" marker-end="url(#arrow-amber)"/>
+  <rect x="868" y="636" width="138" height="20" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+  <text x="937" y="650" text-anchor="middle" class="pill-txt" fill="#0F172A">Pooled Feature f</text>
+
+  <!-- Branch A: Hybrid Classifier -->
+  <rect x="40" y="688" width="460" height="236" rx="14" fill="url(#grad-cls)" stroke="#4F46E5" stroke-width="1.6" filter="url(#shadow)"/>
+  <rect x="60" y="704" width="26" height="24" rx="12" fill="#4338CA"/>
+  <text x="73" y="720" text-anchor="middle" class="badge-txt">A</text>
+  <text x="96" y="721" class="card-title">Hybrid Cosine Prototype Classifier</text>
+  <text x="60" y="747" class="body">Combines unconstrained linear separation with</text>
+  <text x="60" y="764" class="body"><tspan class="body-b">K = 2 sub-center normalized prototypes</tspan> per class:</text>
+  <rect x="60" y="778" width="420" height="36" rx="7" fill="#FFFFFF" stroke="#A5B4FC" stroke-width="1.2"/>
+  <text x="270" y="800" text-anchor="middle" class="eq">z_neural = W·f + b + w_p · s · max_k ⟨f_norm, p_{c,k}⟩</text>
+  <text x="60" y="835" class="body">• Bounded scale <tspan class="mono">s ∈ [1, 50]</tspan>, weight <tspan class="mono">w_p ∈ [0.1, 2.0]</tspan></text>
+  <text x="60" y="854" class="body">• <tspan class="body-b">Hard-Negative Margin Loss</tspan> (<tspan class="mono">m = 0.15</tspan>) pushes</text>
+  <text x="70" y="871" class="body">each sample away from its closest wrong prototype</text>
+  <rect x="60" y="884" width="420" height="26" rx="6" fill="#C7D2FE"/>
+  <text x="270" y="901" text-anchor="middle" class="mono">Output: z_neural ∈ ℝ^C</text>
+
+  <!-- Branch B: Neuro-Symbolic Reasoner -->
+  <rect x="530" y="688" width="510" height="236" rx="14" fill="url(#grad-sym)" stroke="#D97706" stroke-width="1.6" filter="url(#shadow)"/>
+  <rect x="550" y="704" width="26" height="24" rx="12" fill="#B45309"/>
+  <text x="563" y="720" text-anchor="middle" class="badge-txt">B</text>
+  <text x="586" y="721" class="card-title">SymbolicConceptReasoner (Dataset-Agnostic)</text>
+  <text x="550" y="747" class="body">Maps <tspan class="mono">f</tspan> to <tspan class="body-b">K orthogonal visual concepts</tspan> <tspan class="mono">c = σ(W_c f + b_c)</tspan></text>
+
+  <rect x="550" y="761" width="470" height="114" rx="8" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1.2"/>
+  <text x="564" y="782" class="body-b">Three Native Symbolic Modes (swappable via reset_classifier):</text>
+  <text x="564" y="803" class="body">1. <tspan class="mono">soft_logic</tspan> (default): Sparse non-negative supporting (<tspan class="mono">W+</tspan>) &amp;</text>
+  <text x="580" y="819" class="body">excluding (<tspan class="mono">W−</tspan>) rule matrices + learned per-sample gate <tspan class="mono">α(f)</tspan></text>
+  <text x="564" y="840" class="body">2. <tspan class="mono">taxonomy</tspan>: Any fine→coarse hierarchy + consistency MSE loss</text>
+  <text x="564" y="861" class="body">3. <tspan class="mono">attributes</tspan>: Supervised domain concepts (BCE) + soft-logic rules</text>
+
+  <rect x="550" y="884" width="470" height="26" rx="6" fill="#FDE68A"/>
+  <text x="785" y="901" text-anchor="middle" class="mono">Output: z_sym, concept_probs, α(f), rule_trace</text>
+
+  <!-- Arrow A->Fusion & B->Fusion -->
+  <path d="M 500 806 L 516 806 L 516 936 L 1054 936 L 1054 832 L 1066 832" fill="none" stroke="#4338CA" stroke-width="2.2" marker-end="url(#arrow-navy)"/>
+  <line x1="1040" y1="786" x2="1066" y2="786" stroke="#B45309" stroke-width="2.2" marker-end="url(#arrow-amber)"/>
+
+  <!-- Output / Fusion Card -->
+  <rect x="1072" y="688" width="488" height="236" rx="14" fill="url(#grad-out)" stroke="#059669" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="1092" y="704" width="24" height="24" rx="12" fill="#047857"/>
+  <text x="1104" y="720" text-anchor="middle" class="badge-txt">6</text>
+  <text x="1126" y="721" class="card-title">Neuro-Symbolic Fusion &amp; Outputs</text>
+
+  <rect x="1092" y="738" width="448" height="48" rx="8" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.2"/>
+  <text x="1316" y="758" text-anchor="middle" class="eq">z_final = z_neural + α(f) · (1/√K)(W+ − W−) c</text>
+  <text x="1316" y="777" text-anchor="middle" class="body">Taxonomy mode:  <tspan class="mono">z_final = z_neural + λ log P(superclass(c))</tspan></text>
+
+  <text x="1092" y="808" class="body-b">Unified Training Objective:</text>
+  <text x="1092" y="826" class="body">• Focal Error-Weighted CE (<tspan class="mono">γ = 0.5</tspan>) + 0.25·Aux Deep Sup.</text>
+  <text x="1092" y="844" class="body">• Prototype Alignment + Hard-Negative Margin + Spectral Smoothness</text>
+  <text x="1092" y="862" class="body">• Rule Sparsity + Concept Orthogonality / Taxonomy Consistency</text>
+
+  <rect x="1092" y="878" width="448" height="32" rx="7" fill="#A7F3D0"/>
+  <text x="1316" y="898" text-anchor="middle" class="mono">logits · concept_logits · saliency_map · explain_prediction()</text>
+
+  <!-- ==================== FOOTER: SCALES & LEGEND ==================== -->
+  <rect x="40" y="952" width="1520" height="44" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="60" y="979" class="footer-b">Model Family:</text>
+  <text x="155" y="979" class="mono">Nano (7.3M) · Tiny (14.3M) · Small (24.7M) · Base (45.1M) · Large (89.3M) · XL (154.0M)</text>
+
+  <!-- Legend -->
+  <line x1="1080" y1="974" x2="1116" y2="974" stroke="#334155" stroke-width="2.2" marker-end="url(#arrow-navy)"/>
+  <text x="1128" y="978" class="footer-txt">Forward Inference Path</text>
+  <line x1="1308" y1="974" x2="1344" y2="974" stroke="#BE123C" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrow-rose)"/>
+  <text x="1356" y="978" class="footer-txt">Training-Only Supervision</text>
 </svg>
