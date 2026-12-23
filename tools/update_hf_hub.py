@@ -58,16 +58,18 @@ def main() -> None:
     args = parse_args()
     repo_root = Path(__file__).resolve().parents[1]
     model_card = repo_root / "docs" / "huggingface_model_card.md"
+    hero_banner = repo_root / "docs" / "figures" / "hero_banner.svg"
     arch_svg = repo_root / "docs" / "figures" / "architecture_overview.svg"
     arch_png = repo_root / "docs" / "figures" / "architecture_overview.png"
 
-    for required in (model_card, arch_svg, arch_png):
+    for required in (model_card, hero_banner, arch_svg, arch_png):
         if not required.is_file():
             raise FileNotFoundError(f"Required file missing: {required}")
 
     if args.mode == "card-and-figure":
         uploads = [
             (model_card, "README.md"),
+            (hero_banner, "hero_banner.svg"),
             (arch_svg, "architecture_overview.svg"),
             (arch_png, "architecture_overview.png"),
         ]
